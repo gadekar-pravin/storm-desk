@@ -33,6 +33,7 @@ from prefab_ui.components import (
     Muted,
     Page,
     Pages,
+    Progress,
     Radio,
     RadioGroup,
     Row,
@@ -50,10 +51,9 @@ from prefab_ui.components import (
     TableRow,
     Tabs,
     Text,
-    Tree,
 )
 from prefab_ui.components.base import defer
-from prefab_ui.components.charts import BarChart, ChartSeries, LineChart, ScatterChart, Sparkline
+from prefab_ui.components.charts import BarChart, ChartSeries, LineChart, Sparkline
 from prefab_ui.components.control_flow import Else, ForEach, If
 from prefab_ui.rx import auto_name_namespace
 
@@ -141,12 +141,13 @@ def frame(coordinator: bool) -> PrefabApp:
             "saved": [],
             "damaged": [],
             "received": 3,
-            "packs": [],
+            "packs": {"open": [], "closed": []},
         },
         "main": None,
         "detail": None,
         "item": "",
         "words": "",
+        "pack": "",
         "limit": 100,
         "moving": False,
         "lost": False,
@@ -171,72 +172,147 @@ def frame(coordinator: bool) -> PrefabApp:
                     # Beside the tables, so that a click never moves them. On a narrow screen it comes up from the bottom, where it is seen.
                     with If("detail"), Div(css_class="sheet"):
                         Slot("detail")
-                    side()
+                    side(coordinator)
     return app
 
 
 KERALA = "Kerala, 14 August 2018: the rivers are rising after days of heavy rain. Open an incident, find out which places are in danger, save a response plan, and show me the dashboard."
 NEPAL = "Kathmandu, 25 April 2015: a strong earthquake struck a few hours ago. Open an incident and show me where to look first."
 
+EXAMPLES = (("flood", "Ends with a draft plan", KERALA), ("earthquake", "Ends with where to look first", NEPAL))
+
+
+def request_box(css_class: str = "") -> None:
+    """A form, so that the Enter key sends too. It never stands on the page twice."""
+    with (
+        Form(gap=2, on_submit=SendMessage("{{ words }}", on_success=SetState("words", ""), on_error=SAY)),
+        Row(gap=2, align="stretch"),
+    ):
+        Input(
+            name="words",
+            placeholder="Ask the duty officer",
+            aria_label="Your request to the duty officer",
+            max_length=500,
+            css_class=f"h-10 min-w-0 flex-1 {css_class}",
+        )
+        Button("Send", button_type="submit", css_class="h-10", disabled="{{ !words || desk.running || moving }}")
+
 
 def welcome(coordinator: bool) -> None:
     """What stands here while no incident is open: how to begin, and what is already saved."""
     with If("desk.incident_id"), Card(), CardContent():
         Muted("The dashboard is loading.")
-    with Else(), Card():
-        with CardHeader():
-            CardTitle("No incident is open")
-            Muted(
+    with Else(), Column(gap=8, css_class="mx-auto w-full max-w-5xl lg:pt-8"):
+        with Column(gap=3):
+            Heading("No incident is open", level=2, css_class="text-4xl leading-tight")
+            Text(
                 "Describe a disaster to the duty officer."
                 if coordinator
-                else "This page shows what the coordinator opens. It can change nothing."
+                else "This page shows what the coordinator opens. You cannot make changes here.",
+                css_class="text-lg",
             )
-        with CardContent(), Column(gap=3):
             if coordinator:
-                for label, text in (("Try the flood", KERALA), ("Try the earthquake", NEPAL)):
-                    with Row(gap=3, align="center"):
-                        Button(label, variant="outline", size="sm", on_click=SetState("words", text))
-                        Muted(text)
-            with If("desk.saved.length"):
-                Text("Saved incidents", css_class="font-medium")
-                with ForEach("desk.saved"), Row(gap=3, align="center"):
-                    if coordinator:
-                        Button("Open", variant="outline", size="sm", disabled=BUSY, on_click=open_incident("{{ $item.id }}"))
-                    Text("{{ $item.title }}, {{ $item.clock }}, revision {{ $item.revision }}")
-            with ForEach("desk.damaged"):
-                Muted("{{ $item }} cannot be read. It was left as it is.")
+                request_box("text-base")  # beside a dashboard, the box stands under the conversation
+        if coordinator:
+            with Grid(columns={"default": 1, "md": 2}, gap=6):
+                for hazard, ends, text in EXAMPLES:
+                    where, asks = text.split(": ", 1)
+                    with Card(), CardContent(css_class="h-full"), Column(gap=3, css_class="h-full"):
+                        with Row(gap=2, align="center", justify="between", css_class="flex-wrap"):
+                            Text(hazard.capitalize(), css_class="font-semibold")
+                            Muted(ends)
+                        Heading(where, level=3, css_class="narrow text-2xl")
+                        Text(asks[0].upper() + asks[1:], css_class="flex-1")
+                        Button(f"Try the {hazard}", variant="outline", css_class="self-start", on_click=SetState("words", text))
+        with If("desk.saved.length"), Card():
+            with CardHeader():
+                CardTitle("Saved incidents")
+            with CardContent(), Column(gap=3), ForEach("desk.saved"), Row(gap=3, align="center"):
+                if coordinator:
+                    Button("Open", variant="outline", size="sm", disabled=BUSY, on_click=open_incident("{{ $item.id }}"))
+                Text("{{ $item.title }}, {{ $item.clock }}, revision {{ $item.revision }}")
+        with ForEach("desk.damaged"):
+            Muted("{{ $item }} cannot be read. It was left unchanged.")
 
 
 def open_incident(incident_id: str | None) -> CallTool:
     return CallTool("open_incident", arguments={"incident_id": incident_id}, on_error=SAY)
 
 
-def side() -> None:
+SQUARE = {  # an open group is filled, a closed one is not
+    state: f'<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" fill="{fill}" stroke="{QUIET if state == "closed" else INK}" stroke-width="2"/></svg>'
+    for state, fill in (("open", INK), ("closed", PAPER))
+}
+
+
+def side(coordinator: bool) -> None:
     """What the AI said, what it did, and which tools it has."""
     with Card(), CardContent(), Tabs(name="side", value="talk"):
         with Tab("Duty officer", value="talk"), Column(gap=3):
+            # A list of one part, turned around by the style: so it stays at its end when something is added, and is read from the start.
+            with If("desk.messages.length"), Div(css_class="talk"), Column(gap=4):
+                with ForEach("desk.messages"), Column(gap=1):
+                    with If("$item.about"), Row(gap=2, align="center", css_class="rule pb-2"):
+                        Text("{{ $item.about }}", css_class="text-sm font-semibold")
+                    Text("{{ $item.who }}", css_class="text-sm font-semibold")
+                    with If("$item.who == 'You'"):
+                        Text("{{ $item.text }}", css_class="bg-muted px-3 py-2")
+                    with Else():
+                        Text("{{ $item.text }}")
             with If("desk.running"), Row(gap=2, align="center"):
                 Badge("Working", variant="info")
                 Button("Stop", variant="outline", size="sm", on_click=CallTool("stop_run", arguments={}, on_error=SAY))
-            # A form, so that the Enter key sends too.
-            with Form(gap=3, on_submit=SendMessage("{{ words }}", on_success=SetState("words", ""), on_error=SAY)):
-                Input(name="words", placeholder="Ask the duty officer", aria_label="Your request to the duty officer", max_length=500)
-                Button("Send", button_type="submit", disabled="{{ !words || desk.running || moving }}")
             with If("!desk.ai"):
                 Text("There is no Gemini key, so the duty officer cannot answer. Everything else works.")
-            with ForEach("desk.messages"):
-                Text("{{ $item.who }}: {{ $item.text }}")
+            if coordinator:
+                with If("desk.incident_id"):
+                    request_box()
+                with If("!desk.incident_id && !desk.messages.length"):
+                    Muted("Your questions and the duty officer's answers appear here.")
+            else:
+                request_box()
         with Tab("Tool log", value="log"), Column(gap=2):
             Muted("Newest first.")
             with ForEach("desk.steps"), Column(gap=0):
                 Text("{{ $item.ok ? '' : 'Refused: ' }}{{ $item.tool }} {{ $item.for }}", css_class="font-mono text-sm")
                 with If("$item.said"):
                     Muted("{{ $item.said }}")
-        with Tab("Tools", value="tools"), Column(gap=2):
-            Muted(
-                "The duty officer started with 3 tools and has received {{ desk.received }} of 28 so far. The rest it has to search for, and it finds only what is open."
-            )
-            Tree(aria_label="Tool packs", name="pack", nodes="{{ desk.packs }}")
+        with Tab("Tools", value="tools"), Column(gap=4):
+            with Column(gap=2):
+                with Row(gap=2, align="baseline"):
+                    Text("{{ desk.received }}", css_class="narrow text-4xl")
+                    Text("of 28 tools received")
+                Progress(value="{{ desk.received }}", max=28, size="lg", indicator_class="bg-foreground", aria_label="Tools received")
+                Muted("The duty officer started with 3 tools. It has to search for the rest, and it finds only what is open.")
+            with Column(gap=2):
+                Text("Always visible", css_class="font-semibold")
+                with Row(gap=1, css_class="flex-wrap"):
+                    for tool in ("search_tools", "call_tool", "open_dashboard"):
+                        Badge(tool, variant="outline", css_class="font-mono")
+            for state in ("open", "closed"):
+                with If(f"desk.packs.{state}.length"), Column(gap=0):
+                    Text(
+                        f"{state.capitalize()}: {{{{ desk.packs.{state}.length }}}} group{{{{ desk.packs.{state}.length == 1 ? '' : 's' }}}}",
+                        css_class="border-b border-foreground pb-1 font-semibold",
+                    )
+                    with ForEach(f"desk.packs.{state}"), Column(gap=0, css_class="border-b border-border py-1.5"):
+                        with Row(gap=2, align="center"):
+                            Svg(SQUARE[state], css_class="shrink-0")
+                            Text("{{ $item.name }}", css_class="flex-1 font-semibold")
+                            Button(
+                                "{{ pack == $item.name ? 'Hide' : 'Show ' + $item.count }}",
+                                variant="ghost",
+                                size="sm",
+                                on_click=SetState("pack", "{{ pack == $item.name ? '' : $item.name }}"),
+                            )
+                        Muted("{{ $item.why }}", css_class="pl-5")
+                        with (
+                            If("pack == $item.name"),
+                            ForEach("$item.tools"),
+                            Row(gap=2, align="center", justify="between", css_class="pl-5 pt-1"),
+                        ):
+                            Text("{{ $item.name }}", css_class="font-mono text-xs")
+                            Muted("{{ $item.state }}", css_class="whitespace-nowrap")
 
 
 def main_area(incident: dict, headline: str, order: list[str], coordinator: bool) -> PrefabApp:
@@ -268,13 +344,19 @@ def main_area(incident: dict, headline: str, order: list[str], coordinator: bool
                             flood_map(i, found if work == "repair" else [])
                             if "numbers" in order:
                                 if work == "repair":
-                                    Text(f"Plan {p['id']}, as it is saved now:", css_class="font-medium")
+                                    Text(f"Plan {p['id']}, as saved now:", css_class="font-medium")
                                 numbers(i, coordinator)
                         if work:
                             with Div(css_class="min-w-0"):
                                 draw[work](i, coordinator)
+                pair = ["places", "chart"] if i["hazard"] == "earthquake" and {"places", "chart"} <= {*order} else []
                 for panel in order:
-                    if panel not in beside:
+                    if pair and panel == next(x for x in order if x in pair):  # the ranking beside the charts
+                        with Div(css_class="grid grid-cols-1 gap-6 xl:grid-cols-2"):
+                            for one in pair:
+                                with Column(gap=6, css_class="min-w-0"):
+                                    draw[one](i, coordinator)
+                    elif panel not in [*beside, *pair]:
                         draw[panel](i, coordinator)
                 if i["evidence"]:
                     sources(i)
@@ -287,7 +369,7 @@ def title(i: dict, headline: str, coordinator: bool) -> None:
         Text(f"{i['title']}, {planning.day(i['clock'])} {i['clock'][:4]}, revision {i['revision']}", css_class="font-medium")
         if coordinator and later and i["clock"] != later:
             Button(
-                "{{ moving ? 'Getting the new evidence' : 'Next day' }}",
+                "{{ moving ? 'Getting new evidence' : 'Next day' }}",
                 variant="outline",
                 size="sm",
                 disabled=BUSY,
@@ -312,7 +394,7 @@ def flood_map(i: dict, found: list[dict]) -> None:
                     with Page(o["name"], value=o["option"]):
                         Svg(maps.draw(i, o["actions"]))
                         Text(
-                            "This is the plan that is saved." if saved(i, o) else "A preview of the selected repair. It is not saved.",
+                            "This is the saved plan." if saved(i, o) else "Preview of the selected repair. Not saved.",
                             css_class="px-4 pt-3 text-sm font-semibold",
                         )
         else:
@@ -330,8 +412,8 @@ def flood_map(i: dict, found: list[dict]) -> None:
                 )
             if p:
                 arrow = f'<path d="M0 6 h8 V2 L16 8 L8 14 V10 H0 Z" fill="{QUIET}"/>'
-                sign(arrow, "A crew with its people, to their shelter. Not the way there.")
-            Text("The coast is a sketch.")
+                sign(arrow, "Crew moving people to their shelter. Not the actual route.")
+            Text("The coastline is a sketch.")
 
 
 def sign(drawing: str, words: str, css_class: str = "") -> None:
@@ -354,7 +436,7 @@ def facts(i: dict) -> str:
     now = {
         "Conflict": f"has {n} conflict{'s' * (n > 1)}",
         "Approved": "is approved",
-        "Waiting for approval": "waits for approval",
+        "Waiting for approval": "is waiting for approval",
         "Declined": "was declined",
     }
     return f"{says}. Plan {p['id']} {now.get(state_of(i)[0], 'is a draft')}"
@@ -381,21 +463,21 @@ def decision(i: dict, coordinator: bool) -> None:
     if not r["up_to_date"]:
         with Alert():
             AlertTitle("The request to delete this incident is out of date" if delete else "The submitted plan is out of date")
-            again = "Ask for the deletion again if you still want it." if delete else "Submit the plan again."
+            again = "Request deletion again if you still want it." if delete else "Submit the plan again."
             AlertDescription(f"Something changed after the request, so it can no longer be approved. Nothing was done. {again}")
         return
     with Alert():
         AlertTitle(title)
         AlertDescription(
-            "This waits for the coordinator's decision. Nothing is deleted yet."
+            "Waiting for the coordinator's decision. Nothing is deleted yet."
             if delete
-            else "This waits for the coordinator's decision. Nothing is released yet."
+            else "Waiting for the coordinator's decision. Nothing is released yet."
         )
         with Dialog(
             title=title, description=f"Reason given: {r['reason']}", name=own("ask", i["id"], i["revision"])
         ):  # any change closes it
-            Button("Look and decide" if coordinator else "Look", size="sm", css_class="mt-2")
-            with Column(gap=3, css_class="max-h-[70vh] overflow-y-auto"):
+            Button("Review and decide" if coordinator else "View", size="sm", css_class="mt-2")
+            with Column(gap=3, css_class="scrolls max-h-[60vh] overflow-y-auto"):
                 Muted(f"{i['title']}, {planning.day(i['clock'])} {i['clock'][:4]}, {i['id']}")
                 Text(f"Goal: {i['goal']}")
                 if delete:
@@ -404,35 +486,35 @@ def decision(i: dict, coordinator: bool) -> None:
                         Text(f"• Also lost: plan {q['id']}, {q['name']}")
                 else:
                     asked(i, p)
-                if not coordinator:
-                    Muted("Only the coordinator can decide.")
-                    return
-                shown = {"incident_id": i["id"], "request_id": r["id"], "fingerprint_shown": r["fingerprint"]}
-                reason = own("reason", i["id"], i["revision"])
-                Input(name=reason, placeholder="If you decline: why?", max_length=200)
-                with Row(gap=2):
-                    Button(
-                        "Delete for good" if delete else "Approve",
-                        variant="destructive" if delete else "default",
-                        disabled=BUSY,
-                        on_click=CallTool(
-                            "decide",
-                            arguments=shown | {"decision": "approve"},
-                            on_success=ShowToast("Deleted" if delete else "Approved", variant="success"),
-                            on_error=SAY,
-                        ),
-                    )
-                    Button(
-                        "Decline",
-                        variant="outline",
-                        disabled=BUSY,
-                        on_click=CallTool(
-                            "decide",
-                            arguments=shown | {"decision": "decline", "reason": f"{{{{ {reason} || '' }}}}"},
-                            on_success=ShowToast("Declined", variant="success"),
-                            on_error=SAY,
-                        ),
-                    )
+            if not coordinator:
+                Muted("Only the coordinator can decide.")
+                return
+            shown = {"incident_id": i["id"], "request_id": r["id"], "fingerprint_shown": r["fingerprint"]}
+            reason = own("reason", i["id"], i["revision"])
+            Input(name=reason, placeholder="If you decline, why?", max_length=200)
+            with Row(gap=2):
+                Button(
+                    "Delete permanently" if delete else "Approve",
+                    variant="destructive" if delete else "default",
+                    disabled=BUSY,
+                    on_click=CallTool(
+                        "decide",
+                        arguments=shown | {"decision": "approve"},
+                        on_success=ShowToast("Deleted" if delete else "Approved", variant="success"),
+                        on_error=SAY,
+                    ),
+                )
+                Button(
+                    "Decline",
+                    variant="outline",
+                    disabled=BUSY,
+                    on_click=CallTool(
+                        "decide",
+                        arguments=shown | {"decision": "decline", "reason": f"{{{{ {reason} || '' }}}}"},
+                        on_success=ShowToast("Declined", variant="success"),
+                        on_error=SAY,
+                    ),
+                )
 
 
 def asked(i: dict, p: dict) -> None:
@@ -474,8 +556,8 @@ def numbers(i: dict, _: bool) -> None:
         if i["hazard"] == "earthquake":
             quakes, impact = i["evidence"]["quakes"], i["evidence"]["impact"]
             Metric(label="Magnitude", value=str(quakes["main"]["magnitude"]))
-            Metric(label="Strongest shaking, of 10", value=f"{impact['strongest_shaking']:g}")
-            Metric(label="Further earthquakes, 4.5 or more", value=str(len(quakes["others"])))
+            Metric(label="Strongest shaking, out of 10", value=f"{impact['strongest_shaking']:g}")
+            Metric(label="Later earthquakes, 4.5 or more", value=str(len(quakes["others"])))
             strong = sum(x["people"] for x in impact["people_by_shaking"] if x["shaking"] >= 7)
             Metric(label="People in shaking 7 or more (estimate)", value=f"{strong / 1e6:.1f} million")
             return
@@ -488,7 +570,18 @@ def achieved(i: dict, actions: list[dict]) -> None:
     """What a set of tasks does for the people, as three numbers."""
     need = planning.needs(i)
     got, busy = planning.moved({"actions": actions}, need), {a["crew"] for a in actions if a["people"]}
-    Metric(label="People moved (simulated)", value=f"{sum(got.values()):,} of {sum(need.values()):,}")
+    moved, total = sum(got.values()), sum(need.values())
+    behind = sum(max(0, n - got[p]) for p, n in need.items())  # a plan of the day before may move more than have to
+    with Column(gap=2):
+        Metric(label="People moved (simulated)", value=f"{moved:,} of {total:,}")
+        if actions and total:
+            Progress(
+                value=total - behind,
+                max=total,
+                css_class="behind",
+                indicator_class="bg-foreground",
+                aria_label="People moved and people left behind",
+            )
     Metric(label="Places left out", value=str(sum(n > 0 and not got[p] for p, n in need.items())))
     Metric(label="Free crews", value=str(len(planning.capacity(i["scenario"])) - len(busy)))
 
@@ -503,7 +596,7 @@ def chart(i: dict, _: bool) -> None:
     with Card():
         with CardHeader():
             CardTitle(f"How the rivers rose, {first} to {last}")
-            Muted("In % of the high level of each river. The dark line is where High starts.")
+            Muted("Shown as % of each river's high level. The dark line shows where High starts.")
         with CardContent(), Column(gap=4):
             with Grid(columns={"default": 2, "md": 3, "xl": 5}, gap=6):
                 for p in i["places"]:
@@ -513,7 +606,7 @@ def chart(i: dict, _: bool) -> None:
                             level(i, p)
                         Text(f"{p['percent']}%", css_class="narrow text-2xl")
                         LineChart(
-                            aria_label=f"River flow at {name(p['id'])} for each day, in percent of its high level",
+                            aria_label=f"Daily river flow at {name(p['id'])}, as a percent of its high level",
                             # The last line is not drawn. It gives all charts the same height, so that they can be compared.
                             data=[
                                 {"day": planning.day(d), "flow": v, "limit": "{{ limit }}", "top": top} for d, v in share[p["id"]].items()
@@ -538,7 +631,7 @@ def chart(i: dict, _: bool) -> None:
                     max=150,
                     step=1,
                     value=100,
-                    aria_label="Treat as High from this percentage",
+                    aria_label="Treat as High at or above this percentage",
                     css_class="flex-1 basis-60",
                 )
             what_if(i)
@@ -568,8 +661,8 @@ def what_if(i: dict) -> None:
     with If("limit != 100"), Row(gap=2, align="center"):
         Badge("Preview, not saved", variant="info")
         Text(
-            f"If High started at {{{{ limit }}}}%, {{{{ {count} }}}} places would be High or worse. Now: {now}."
-            + (" Extreme stays, because it has its own limit." if any(p["level"] == "extreme" for p in i["places"]) else "")
+            f"If High started at {{{{ limit }}}}%, {{{{ {count} }}}} places would be High or worse (currently {now})."
+            + (" Extreme does not change, because it has its own limit." if any(p["level"] == "extreme" for p in i["places"]) else "")
         )
         Button("Back to 100%", variant="outline", size="sm", on_click=SetState("limit", 100))
 
@@ -584,43 +677,28 @@ def quake_charts(i: dict) -> None:
     def hours(q: dict) -> float:
         return round((datetime.fromisoformat(q["time"]) - start).total_seconds() / 3600, 2)
 
-    late = max(quakes["others"], key=lambda q: q["magnitude"], default=None)
+    dots = [{"hours": hours(q), "magnitude": q["magnitude"], "where": q["where"], "time": q["time"][11:16]} for q in quakes["others"]]
     with Card():
         with CardHeader():
             CardTitle("Earthquakes since the main one")
-            Muted("Each dot is one earthquake of magnitude 4.5 or more: hours after the main one, and magnitude.")
-        with CardContent(), Column(gap=3):
-            ScatterChart(
-                aria_label="Earthquakes by hours after the main one and by magnitude",
-                data=[{"hours": hours(q), "magnitude": q["magnitude"]} for q in (quakes["main"], *quakes["others"])],
-                x_axis="hours",
-                y_axis="magnitude",
-                series=[ChartSeries(data_key="magnitude", label="Earthquake", color=WATER)],
-                height=220,
-                show_legend=False,
-                animate=False,
-            )
-            if late:
-                Text(f"The strongest further one: magnitude {late['magnitude']} at {late['time'][11:16]} UTC, {late['where']}.")
+            Muted("Each dot is one earthquake of magnitude 4.5 or more. Higher is stronger.")
+        with CardContent():
+            Svg(maps.quakes(quakes["main"]["magnitude"], plain(dots)))
     with Card():
         with CardHeader():
             CardTitle("People by strength of shaking")
-            Muted("In millions, estimated by USGS. Weaker shaking reached beyond its map and is left out.")
+            Muted("Estimated by USGS. Weaker shaking reached beyond the USGS map and is left out.")
         with CardContent(), Column(gap=3):
-            BarChart(
-                aria_label="Millions of people for each strength of shaking",
-                data=[
-                    {"shaking": f"{x['shaking']}, {SHAKING.get(x['shaking'], '')}", "people": round(x["people"] / 1e6, 2)} for x in exposed
-                ],
-                x_axis="shaking",
-                height=180,
-                series=[ChartSeries(data_key="people", label="Million people", color=WATER)],
-                show_legend=False,
-                show_y_axis=True,
-                animate=False,
-            )
-            if exposed:
-                Text(f"Shaking {exposed[-1]['shaking']}, the strongest with people: {exposed[-1]['people']:,} people.")
+            most = max((x["people"] for x in exposed), default=0)
+            for x in exposed:
+                words = f"{x['shaking']}, {SHAKING.get(x['shaking'], '')}"
+                with Row(gap=3, align="center"):
+                    Text(words, css_class="w-28 shrink-0")
+                    Progress(value=x["people"], max=most, size="lg", indicator_class="water", css_class="min-w-0 flex-1", aria_label=words)
+                    Text(
+                        f"{x['people'] / 1e6:.1f} million" if x["people"] >= 1e6 else f"{x['people']:,}",
+                        css_class="w-24 shrink-0 text-right font-semibold",
+                    )
 
 
 def places(i: dict, _: bool) -> None:
@@ -637,7 +715,13 @@ def places(i: dict, _: bool) -> None:
                 flow = Sparkline(
                     aria_label=f"River flow at {name(x['id'])}", data=list(i["evidence"]["flow"]["values"][x["id"]].values()), height=24
                 )
-                row |= {"flow": flow, "percent": x["percent"], "need": x["to_move"], "got": got[x["id"]]}
+                row |= {
+                    "flow": flow,
+                    "percent": x["percent"],
+                    "need": x["to_move"],
+                    "got": got[x["id"]],
+                    "left": max(0, x["to_move"] - got[x["id"]]),
+                }
             else:
                 row |= {"shaking": x["shaking"], "people": "no figure" if x["people"] is None else x["people"]}
             rows.append(row)
@@ -658,15 +742,16 @@ def places(i: dict, _: bool) -> None:
             ("percent", "% of high"),
             ("need", "To move"),
             ("got", "Moved"),
+            *([("left", "Left")] if p else []),
         ]
         if flood
         else [("place", "Place"), ("level", "Level"), ("shaking", "Shaking"), ("people", "People")]
     )
-    numeric = {"percent", "need", "got", "shaking", "people"}
-    with Card():
+    numeric = {"percent", "need", "got", "left", "shaking", "people"}
+    with Card(css_class="places flood" if flood else "places"):
         with CardHeader():
             CardTitle("Places")
-            Muted("Click a place to look closer." + (" The people to move and those moved by the plan are simulated." if flood else ""))
+            Muted("Click a place to see details." + (" Numbers of people to move, moved, and left behind are simulated." if flood else ""))
         with CardContent(), Column(gap=3):
             if flood:
                 what_if(i)
@@ -890,7 +975,7 @@ def repair(i: dict, coordinator: bool) -> None:
                         )
         if (best := max(sum(a["people"] for a in o["actions"]) for o in found)) < top:
             Muted(
-                f"A plan that moves {top:,} people exists. It is not offered, because for {top - best} more people it leaves more places out."
+                f"There is a plan that moves {top:,} people. It is not offered because it leaves more places out to move {top - best} more people."
             )
 
 
@@ -901,7 +986,7 @@ def compare(i: dict, coordinator: bool) -> None:
         if len(shown) < len(i["plans"]):
             Muted("The four newest are shown.")
         BarChart(
-            aria_label="People moved from each place, for each plan",
+            aria_label="People moved from each place, by plan",
             data=[{"place": name(x), "need": n} | {f"plan{k}": got[k][x] for k in got} for x, n in need.items() if n],
             x_axis="place",
             series=[
@@ -930,7 +1015,7 @@ def compare(i: dict, coordinator: bool) -> None:
                                 Badge("Chosen", variant="secondary")
                             elif coordinator:
                                 Button(
-                                    "Choose this one",
+                                    "Choose this plan",
                                     variant="outline",
                                     size="sm",
                                     disabled=BUSY,
@@ -949,7 +1034,7 @@ def quake_gaps(i: dict) -> None:
     with Alert():
         AlertTitle(f"No population figure for {len(i['gaps'])} place{'s' * (len(i['gaps']) > 1)}")
         AlertDescription(
-            "They are ranked by their shaking alone. A missing figure does not mean that nobody lives there. "
+            "They are ranked by shaking alone. A missing figure does not mean that nobody lives there. "
             + " ".join(f"{name(g['place'])}: {reported(g)}" for g in i["gaps"] if g["report"])
         )
         with Row(gap=2):
@@ -972,12 +1057,12 @@ def sources(i: dict) -> None:
     """What is real and what is not. This line does not depend on what the AI chose to show."""
     for kind, seen in i["evidence"].items():
         if kind != "clock":
-            copy = f"recorded copy of {seen['recorded_on']}" if seen["data"] != "live" else "live"
+            copy = f"recorded copy from {seen['recorded_on']}" if seen["data"] != "live" else "live"
             Muted(f"Real: {seen['source']} ({copy})." + (f" {seen['warning']}" if "warning" in seen else ""))
     if i["hazard"] == "flood":
         Muted("Simulated: crews, shelters, and the number of people to move. The high level is our own definition: exceeded on 1% of days.")
     else:
-        Muted("Nothing here is simulated. This exercise ends at where to look first: it has no crews and no plan.")
+        Muted("Nothing here is simulated. This exercise ends with where to look first: it has no crews and no plan.")
 
 
 def open_place(incident_id: str, place: str) -> list:
@@ -1035,11 +1120,11 @@ def place(incident: dict, item: str, coordinator: bool) -> PrefabApp:
 
 def city(i: dict, p: dict) -> None:
     with Row(gap=6):
-        Metric(label="Shaking, of 10", value=str(p["shaking"]))
+        Metric(label="Shaking, out of 10", value=str(p["shaking"]))
         Metric(label="People", value="no figure" if p["people"] is None else f"{p['people']:,}")
     at = next(n for n, x in enumerate(i["places"], 1) if x["id"] == p["id"])
-    Text(f"Number {at} of {len(i['places'])} in the order to look. The strongest shaking comes first, then more people.")
-    Muted("This says how strong the ground shook, not what was destroyed.")
+    Text(f"Number {at} of {len(i['places'])} to check. Strongest shaking comes first, then more people.")
+    Muted("This shows how strongly the ground shook, not what was destroyed.")
 
 
 def river(i: dict, p: dict | None, item: str) -> None:
@@ -1067,7 +1152,7 @@ def river(i: dict, p: dict | None, item: str) -> None:
         )
     Text(f"Rain: {rain[i['clock']]:.0f} mm on {planning.day(i['clock'])}, {sum(rain.values()):.0f} mm since {planning.day(min(rain))}.")
     BarChart(
-        aria_label=f"Rain at {name(item)} for each day, in mm",
+        aria_label=f"Daily rain at {name(item)}, in mm",
         data=[{"day": planning.day(d)[:2].strip(), "rain": round(v)} for d, v in rain.items()],
         x_axis="day",
         height=110,
@@ -1088,8 +1173,8 @@ def unknown(i: dict, gap: dict, coordinator: bool) -> None:
         Text(f"{gap['why'][0].upper()}{gap['why'][1:]}. That does not mean that nobody lives there.")
     near = evidence.substitutes(i, gap["place"])[1]
     Muted(
-        say(near["what"], *(p["id"] for p in i["places"]))
-        + (f", is {near['level'].title()}" if "level" in near else "")
+        say(near["what"].replace(", ", " is ", 1), *(p["id"] for p in i["places"]))
+        + (f", and it is {near['level'].title()}" if "level" in near else "")
         + f". {near['limit']}"
     )
     if gap["report"]:
@@ -1107,7 +1192,7 @@ def unknown(i: dict, gap: dict, coordinator: bool) -> None:
         ):
             Input(name=report, placeholder="What does the field report?", aria_label="Report from the field", max_length=300)
             Button(
-                "Save the report",
+                "Save report",
                 variant="outline",
                 size="sm",
                 button_type="submit",

@@ -99,7 +99,7 @@ def test_substitutes_do_not_close_a_gap(desk, flood, quake):
         rain["values"]["2018-08-14"] == 38.3
         and "kottayam" in near["what"]
         and near["level"] == "normal"
-        and "does not hold here" in near["limit"]
+        and "does not apply here" in near["limit"]
     )
     assert desk.files() == before
     ask(desk, "rank_quake_areas", quake, base_revision=1)
@@ -198,14 +198,14 @@ def test_a_live_answer_says_that_it_is_live(live):
 @pytest.mark.parametrize(
     ("how", "why"),
     [
-        ({"wait": 1}, "did not answer in 0.5 seconds"),
-        ({"drip": 20}, "did not answer in 0.5 seconds"),
-        ({"status": 503}, "answered with error 503"),
-        ({"status": 302, "headers": [("Location", "http://127.0.0.1:9/")]}, "answered with error 302"),
-        ({"body": b"<html>"}, "gave an answer that cannot be used"),
-        ({"body": recorded("kerala-2018", "flow").encode() + b" " * 2_000_000}, "gave an answer that cannot be used"),
-        ({"slow_headers": True}, "did not answer in 0.5 seconds"),
-        ({"body": b"\xff\xfe"}, "gave an answer that cannot be used"),
+        ({"wait": 1}, "did not respond within 0.5 seconds"),
+        ({"drip": 20}, "did not respond within 0.5 seconds"),
+        ({"status": 503}, "responded with error 503"),
+        ({"status": 302, "headers": [("Location", "http://127.0.0.1:9/")]}, "responded with error 302"),
+        ({"body": b"<html>"}, "sent a response that cannot be used"),
+        ({"body": recorded("kerala-2018", "flow").encode() + b" " * 2_000_000}, "sent a response that cannot be used"),
+        ({"slow_headers": True}, "did not respond within 0.5 seconds"),
+        ({"body": b"\xff\xfe"}, "sent a response that cannot be used"),
     ],
 )
 def test_a_failed_source_falls_back_to_the_recorded_copy(live, how, why):
@@ -307,7 +307,7 @@ def test_without_a_copy_nothing_is_invented_and_nothing_changes(offline, call):
     with pytest.raises(ToolError) as e:
         getattr(desk_server, call)(made, revision)
     assert str(e.value) == (
-        "SOURCE_FAILED: Open-Meteo answered with error 500, and there is no recorded copy. No value was made up, and nothing was changed. "
+        "SOURCE_FAILED: Open-Meteo responded with error 500, and there is no recorded copy. No value was made up, and nothing was changed. "
         "Try once more, then tell the user what is missing."
     )
     assert store.file(made).read_bytes() == before

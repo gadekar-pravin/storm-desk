@@ -82,7 +82,7 @@ class RunLog:
                 f.write(self.readable(event))
         except OSError as e:  # a full disk must not stop the run
             if self.working:
-                print(f"The run log cannot be written ({e.strerror}). The run continues.", file=sys.stderr)
+                print(f"Cannot write the run log ({e.strerror}). The run continues.", file=sys.stderr)
             self.working = False
         if self.listen:
             self.listen(event)
@@ -135,9 +135,9 @@ def explain(e: Exception) -> str:
         return str(e)
     code = getattr(e, "code", None)
     if code in (401, 403) or (code == 400 and "api key" in str(e).lower()):
-        return "Gemini refused the API key. Check GEMINI_API_KEY, then start Storm Desk again."
+        return "Gemini rejected the API key. Check GEMINI_API_KEY, then restart Storm Desk."
     if code == 404:
-        return "Gemini does not know this model name. Check GEMINI_MODEL, then start Storm Desk again."
+        return "Gemini does not recognize this model name. Check GEMINI_MODEL, then restart Storm Desk."
     if code == 429:
         return "The Gemini usage limit was reached. Wait a minute, then try again."
     if isinstance(e, TimeoutError):
@@ -182,7 +182,7 @@ async def use(client: Client, name: str, args: dict) -> tuple[bool, str]:
             r = await client.call_tool(name, args, raise_on_error=False)
     except Exception as e:
         raise Unfinished(
-            "The Storm Desk server did not answer. The last change may or may not have been saved. Look at the dashboard before trying again."
+            "The Storm Desk server did not respond. The last change may or may not have been saved. Check the dashboard before trying again."
         ) from e
     if name == "open_dashboard" and not r.is_error:
         return True, "The dashboard is ready for the user."

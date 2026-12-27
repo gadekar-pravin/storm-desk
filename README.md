@@ -53,7 +53,7 @@ It sees `search_tools`, `call_tool` and `open_dashboard`. It has to find the oth
 
 | `search_tools("repair the plan", incident_id)` | |
 |---|---|
-| 14 August | Nothing is open. "Repair is closed: the chosen plan has no conflict and no shortfall." |
+| 14 August | Nothing is open. "Repair is closed: the chosen plan has no conflicts or shortfalls." |
 | 15 August | `suggest_repairs`, `apply_repair` |
 
 The server enforces this: a closed tool is refused also when it is called by name.
@@ -92,7 +92,7 @@ HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and th
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-map/tests.txt`](logs/step-map/tests.txt).
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-look/tests.txt`](logs/step-look/tests.txt).
 
 Complete runs with Gemini, with every model call, tool call and answer:
 

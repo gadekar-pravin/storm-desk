@@ -170,7 +170,7 @@ KINDS = {
         ask_impact,
         read_impact,
         {
-            "source": "USGS impact file, version 9 of July 2015, so calculated after the incident's clock",
+            "source": "USGS impact file, version 9 from July 2015, so it was calculated after the incident's clock",
             "unit": "shaking as intensity from 1 to 10",
         },
     ),
@@ -208,18 +208,18 @@ BROKEN = (ValueError, KeyError, TypeError, AttributeError, IndexError, Recursion
 def get(kind: str, scenario_id: str, s: dict, clock: str) -> dict:
     """One kind of evidence up to the clock, with its source, its unit, and whether it is live."""
     name, ask, read, about = KINDS[kind]
-    why = "was not asked, because this start uses recorded copies"
+    why = "was not contacted because this start uses recorded copies"
     if os.environ.get("DESK_SOURCES") != "recorded":
         try:
             return about | {"data": "live"} | read(fetch(*ask(s, clock)), s, clock)
         except (TimeoutError, httpx2.TimeoutException):
-            why = f"did not answer in {SECONDS} seconds"
+            why = f"did not respond within {SECONDS} seconds"
         except httpx2.HTTPStatusError as e:
-            why = f"answered with error {e.response.status_code}"
+            why = f"responded with error {e.response.status_code}"
         except httpx2.HTTPError:
             why = "could not be reached"
         except BROKEN:
-            why = "gave an answer that cannot be used"
+            why = "sent a response that cannot be used"
     try:
         copy = json.loads(copy_of(scenario_id, kind).read_text(encoding="utf-8"))
         return (

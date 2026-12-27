@@ -104,13 +104,13 @@ def test_a_click_that_changes_something_reaches_every_panel(web, opened):
 def test_what_the_user_looks_at_reaches_the_ai(web, opened):
     post(web, "/ui/context", {"text": "The user is looking at aluva."})
     post(web, "/ui/message", {"text": "Why?"})
-    assert "The user is looking at aluva." in settle(web)["desk"]["messages"][0]["text"]
+    assert "The user is looking at aluva." in settle(web)["desk"]["messages"][-1]["text"]
 
 
 def test_the_page_can_call_only_its_own_tools(web, opened):
     for name in ("delete_incident", "create_incident", "call_tool", "search_tools", "desk_home", "nonsense"):
         r = post(web, "/ui/tool", {"name": name, "arguments": {}})
-        assert r.status_code == 409 and r.json()["message"] == "The page may not use this tool."
+        assert r.status_code == 409 and r.json()["message"] == "This page is not allowed to use this tool."
 
 
 def test_the_observer_page_is_refused_by_the_server(web, opened):
@@ -205,7 +205,7 @@ def press(web, label):
 
 def test_the_buttons_carry_a_plan_to_its_approval_and_on_to_the_next_day(web, opened):
     now, text = press(web, "Submit for approval")
-    assert "Two places are above" not in text and "Plan 1 waits for approval" in text  # the old headline went with the old state
+    assert "Two places are above" not in text and "Plan 1 is waiting for approval" in text  # the old headline went with the old state
     assert "Waiting for approval" in text and "Alappuzha cannot be judged" in text and "Submit for approval" not in now
     now, text = press(web, "Decline")
     assert "Declined" in text and "Approve" not in now
@@ -224,7 +224,7 @@ def test_the_observer_sees_no_decision_buttons(desk, flood):
     assert {"Approve", "Decline", "Next day"} <= set(buttons(view["coordinator"]))
     assert "Only the coordinator can decide." in str(view["observer"]) and set(buttons(view["observer"])) == PLACES | {
         "What is known nearby",
-        "Look",
+        "View",
         "Back to 100%",
     }
 
@@ -233,9 +233,9 @@ def test_stop_ends_the_run_and_the_next_one_works(web, opened):
     post(web, "/ui/message", {"text": "later, please"})
     assert poll(web)["desk"]["running"]
     post(web, "/ui/tool", {"name": "stop_run", "arguments": {}})
-    assert settle(web)["desk"]["messages"][0]["text"].startswith("You stopped this.")
+    assert settle(web)["desk"]["messages"][-1]["text"].startswith("You stopped this.")
     post(web, "/ui/message", {"text": "Still there?"})
-    assert "I was told: Still there?" in settle(web)["desk"]["messages"][0]["text"]
+    assert "I was told: Still there?" in settle(web)["desk"]["messages"][-1]["text"]
 
 
 def test_stopping_in_the_middle_of_a_tool_call_leaves_the_connection_usable(server, flood):
@@ -260,9 +260,9 @@ def test_work_without_a_dashboard_is_shown_anyway_and_remembered(web, opened):
     post(web, "/ui/message", {"text": "silent"})
     news = settle(web)
     made = news["desk"]["incident_id"]
-    assert made != opened["desk"]["incident_id"] and "This is what was saved so far" in str(poll(web)["main"])
+    assert made != opened["desk"]["incident_id"] and "This is what has been saved so far" in str(poll(web)["main"])
     post(web, "/ui/message", {"text": "Which one?"})
-    assert f"The open incident is {made}." in settle(web)["desk"]["messages"][0]["text"]
+    assert f"The open incident is {made}." in settle(web)["desk"]["messages"][-1]["text"]
 
 
 PANELS = ["numbers", "chart", "places", "plan", "repair", "gaps"]
@@ -286,7 +286,7 @@ def test_every_panel_can_be_drawn_in_every_state(desk, flood):
     assert "no figure" in text and "calculated after the incident" in text and "Simulated" not in text
     flood.step("rank_flood_places")
     text = draw(flood.id)
-    assert "No plan is saved yet" in text and "Alappuzha cannot be judged" in text and "recorded copy of" in text
+    assert "No plan is saved yet" in text and "Alappuzha cannot be judged" in text and "recorded copy from" in text
     flood.step("create_plan", name="First", actions=FIRST)
     assert "700 of 700" in draw(flood.id)
     flood.step("submit_plan", reason="x"), draw(flood.id)
@@ -356,7 +356,7 @@ def test_a_broken_plan_brings_its_repairs_and_each_button_saves_what_was_preview
         "no-place-left-out"
     }  # what was saved stays selected
     now = [p for p in every(again, "Page") if p["value"] == "no-place-left-out"]
-    assert "This is the plan that is saved." in str(now[0]) and "This is the current plan" in str(now[1])
+    assert "This is the saved plan." in str(now[0]) and "This is the current plan" in str(now[1])
     assert "Submit for approval" in buttons(now[1]) and "Use this repair" not in buttons(now[1])
     assert "Use this repair" not in buttons(shown(desk, "observer", broken.id, "repair"))
 
@@ -376,7 +376,7 @@ def test_the_map_shows_the_plan_that_is_saved(desk, flood):
     assert ElementTree.fromstring(svg()).tag == "svg"  # noqa: S314 (our own drawing)
     flood.step("advance_clock", role="coordinator")
     assert ">254 left behind<" in svg() and svg().count("l14 14") == 1  # the first repair; only the shelter in Aluva is crossed out
-    assert "A preview of the selected repair. It is not saved." in str(shown(desk, "observer", flood.id, "places"))
+    assert "Preview of the selected repair. Not saved." in str(shown(desk, "observer", flood.id, "places"))
 
 
 def test_every_colour_and_typeface_comes_from_the_theme(desk, broken):
@@ -509,19 +509,25 @@ def test_the_dialog_shows_everything_that_is_approved(desk, broken):
 def test_a_gap_says_what_is_known_nearby_and_takes_a_report(desk, flood):
     flood.step("rank_flood_places")
     see = lambda role: desk(role, "show_panel", incident_id=flood.id, kind="place", item="alappuzha")[1]["view"]
-    assert "does not mean that it is safe" in str(see("observer")) and "Save the report" not in buttons(see("observer"))
+    assert "does not mean that it is safe" in str(see("observer")) and "Save report" not in buttons(see("observer"))
     sent = every(see("coordinator"), "Form")[0]["onSubmit"]
     assert desk("coordinator", sent["tool"], **(sent["arguments"] | {"report": "Water near the canal"}))[0]
     assert "Report from the coordinator, 14 August: Water near the canal" in str(see("observer"))
 
 
 def test_the_tools_tab_says_what_is_open_and_what_the_ai_has_found(flood):
-    before = studio.tree(None, set(), set())
-    assert sum("parentId" in n for n in before) == 25 and "Planning, closed: no incident_id was given" in str(before)
+    before = studio.groups(None, set(), set())
+    assert sum(len(p["tools"]) for packs in before.values() for p in packs) == 25 and [p["name"] for p in before["open"]] == ["Start"]
+    assert {"No incident_id was given"} == {p["why"] for p in before["closed"]}
     incident = {"hazard": "flood", "plans": [], "chosen_plan": None, "gaps": [], "places": []}
-    text = str(studio.tree(incident, {"get_river_flow", "get_rainfall"}, {"get_rainfall"}))
-    assert "Flood evidence, open: the hazard is a flood" in text and "Earthquake evidence, closed" in text
-    assert "get_river_flow, found" in text and "get_rainfall, used" in text and "rank_flood_places, not found yet" in text
+    now = studio.groups(incident, {"get_river_flow", "get_rainfall"}, {"get_rainfall"})
+    evidence = next(p for p in now["open"] if p["name"] == "Flood evidence")
+    assert evidence["why"] == "The hazard is a flood" and "Earthquake evidence" in [p["name"] for p in now["closed"]]
+    assert {t["name"]: t["state"] for t in evidence["tools"]} == {
+        "get_river_flow": "found",
+        "get_rainfall": "used",
+        "rank_flood_places": "not found yet",
+    }
 
 
 def test_the_observer_page_follows_the_coordinator(web, opened):
@@ -572,12 +578,13 @@ def test_the_earthquake_has_its_own_dashboard_and_no_flood_tool(desk):
     numbers = {m["label"]: m["value"] for m in every(view, "Metric")}
     assert numbers == {
         "Magnitude": "7.8",
-        "Strongest shaking, of 10": "9",
-        "Further earthquakes, 4.5 or more": "35",
+        "Strongest shaking, out of 10": "9",
+        "Later earthquakes, 4.5 or more": "35",
         "People in shaking 7 or more (estimate)": "6.5 million",
     }
-    dots, table = every(view, "ScatterChart")[0]["data"], every(view, "DataTable")[0]["rows"]
-    assert len(dots) == 36 and dots[0] == {"hours": 0, "magnitude": 7.8} and max(d["hours"] for d in dots) <= 6
+    dots, table = every(view, "Svg")[0]["content"], every(view, "DataTable")[0]["rows"]
+    assert dots.count("<circle") == 36 and "7.8, the main earthquake" in dots and "6.6 at 06:45 UTC" in dots and "Bharatpur" in dots
+    assert "40.9 million" in str(view) and "11,711" in str(view)
     assert [r["people"] for r in table[:4]] == [1442271, 183310, 44632, "no figure"]
     text = str(view)
     assert "Nothing here is simulated" in text and "does not mean that nobody lives there" in text
@@ -586,7 +593,9 @@ def test_the_earthquake_has_its_own_dashboard_and_no_flood_tool(desk):
     detail = str(desk("coordinator", "show_panel", incident_id=quake, kind="place", item="bhaktapur")[1]["view"])
     assert "Number 4 of 14" in detail and "Kankrabari Dovan, 6 km away" in detail and "nobody lives there" in detail
     incident = desk("coordinator", "poll_desk", incident_id=quake)[1]["incident"]
-    assert "Evidence gap, open: a place has no population figure" in str(studio.tree(incident, set(), set()))
+    assert ("Evidence gap", "A place has no population figure") in [
+        (p["name"], p["why"]) for p in studio.groups(incident, set(), set())["open"]
+    ]
     flood_tools = {t for pack in ("Flood evidence", "Planning", "Repair", "Compare", "Release") for t in stage.PACKS[pack]}
     for query in ("river flow", "flood places", "rain", "boats and crews", "create a plan", "repair the plan", "submit"):
         found = desk("agent", "search_tools", query=query, incident_id=quake)[1]
@@ -598,14 +607,22 @@ class Server:
 
     def __init__(self):
         self.files, self.during = {"a": 1, "b": 1}, lambda: None
+        self.clocks, self.titles = {"a": "2018-08-14", "b": "2018-08-15"}, {}
 
     async def call_tool(self, name, args, raise_on_error):
         if name == "poll_desk":
             self.during()
         found = args["incident_id"] in self.files
-        clock = f"clock of {args['incident_id']}"
+        clock = self.clocks[args["incident_id"]]
         incident = {"revision": self.files.get(args["incident_id"]), "clock": clock, "hazard": "flood"}
-        incident |= {"plans": [], "chosen_plan": None, "gaps": [], "places": []}
+        incident |= {
+            "id": args["incident_id"],
+            "title": self.titles.get(args["incident_id"], args["incident_id"]),
+            "plans": [],
+            "chosen_plan": None,
+            "gaps": [],
+            "places": [],
+        }
         return SimpleNamespace(
             is_error=not found,
             content=[] if found else [SimpleNamespace(type="text", text="NO_INCIDENT: gone")],
@@ -625,7 +642,7 @@ def test_a_late_answer_does_not_show_the_wrong_incident(tmp_path):
     server.during = lambda: setattr(desk, "show", {"incident_id": "b"}) if desk.show["incident_id"] == "a" else None
     asyncio.run(desk.news({"seen": -1}))
     news = asyncio.run(desk.news({"seen": -1}))
-    assert news["main"] == "open_dashboard b" and news["desk"]["incident_id"] == "b" and news["desk"]["clock"] == "clock of b"
+    assert news["main"] == "open_dashboard b" and news["desk"]["incident_id"] == "b" and news["desk"]["clock"] == "2018-08-15"
 
 
 def test_a_deleted_incident_leaves_nothing_behind(tmp_path):
@@ -667,6 +684,98 @@ def test_the_observer_page_stays_with_the_coordinators_incident(tmp_path, monkey
     assert heard[1].startswith("The open incident is b.") and "aluva" not in heard[1]
 
 
+def test_the_conversation_says_which_incident_and_day_it_is_about(tmp_path):
+    """A question from before the incident gets its name afterwards, and older parts keep theirs."""
+    _, desk = a_desk(tmp_path)
+    desk.show = None
+
+    async def go():
+        await desk.message("open one")
+        desk.open("a")
+        await desk.news({"seen": -1})
+        await desk.message("and now?")
+        await desk.news({"seen": -1})
+        await desk.tool("open_incident", {"incident_id": "b"})
+        await desk.news({"seen": -1})
+        await desk.message("and this one?")
+        return (await desk.news({"seen": -1}))["desk"]["messages"]
+
+    said = [(m["text"], m["about"]) for m in asyncio.run(go()) if m["who"] == "You"]
+    assert said == [("open one", "a, 14 August"), ("and now?", ""), ("and this one?", "b, 15 August")]
+
+
+def test_two_incidents_with_one_name_stay_apart_in_the_conversation(tmp_path):
+    server, desk = a_desk(tmp_path)
+    server.titles, server.clocks = {"a": "Kerala floods", "b": "Kerala floods"}, {"a": "2018-08-14", "b": "2018-08-14"}
+
+    async def go():
+        for incident in ("a", "b"):
+            await desk.tool("open_incident", {"incident_id": incident})
+            await desk.news({"seen": -1})
+            await desk.message("what is known?")
+            news = await desk.news({"seen": -1})
+        return news["desk"]["messages"]
+
+    assert [m["about"] for m in asyncio.run(go()) if m["who"] == "You"] == ["Kerala floods, 14 August"] * 2
+
+
+@pytest.mark.parametrize("change", ["incident", "day"])
+def test_a_late_answer_stays_with_its_question(tmp_path, monkeypatch, change):
+    """The coordinator goes on while the observer still waits for an answer."""
+    server, leader = a_desk(tmp_path)
+    leader.show = {"incident_id": "a", "headline": "", "panels": ["numbers"]}
+    follower = studio.Desk("observer", server, server, object(), tmp_path, [], leader)
+
+    async def go():
+        answer = asyncio.Event()
+
+        async def slow(*_):
+            await answer.wait()
+            return "late"
+
+        monkeypatch.setattr(studio.agent, "run_agent", slow)
+        await follower.news({"seen": -1})
+        await follower.message("how sure is it?")
+        await asyncio.sleep(0)
+        if change == "incident":
+            leader.open("b")
+        else:
+            server.clocks["a"], server.files["a"] = "2018-08-15", 2
+        await follower.news({"seen": -1})
+        answer.set()
+        await follower.task
+        await follower.news({"seen": -1})
+        await follower.message("and now?")
+        return (await follower.news({"seen": -1}))["desk"]["messages"]
+
+    new = "b, 15 August" if change == "incident" else "a, 15 August"
+    assert [(m["text"], m["about"]) for m in asyncio.run(go())] == [("how sure is it?", "a, 14 August"), ("late", ""), ("and now?", new)]
+
+
+def test_an_observer_cannot_ask_while_the_page_changes_to_another_incident(tmp_path):
+    """The question would be about the one incident and the answer about the other."""
+    server, leader = a_desk(tmp_path)
+    leader.show = {"incident_id": "a", "headline": "", "panels": ["numbers"]}
+    follower = studio.Desk("observer", server, server, None, tmp_path, [], leader)
+    asyncio.run(follower.news({"seen": -1}))
+    refused = []
+
+    def asks():
+        with pytest.raises(studio.Refused) as no:
+            follower.message("is it safe?").send(None)
+        refused.append(str(no.value))
+
+    leader.open("b")
+    server.during = asks
+
+    async def go():
+        asks()  # before the page has seen the change
+        await follower.news({"seen": -1})  # and while it waits for the other incident
+
+    asyncio.run(go())
+    assert refused == [studio.MOVED_ON] * 2 and not follower.messages
+
+
 def test_nothing_else_happens_while_the_clock_moves(tmp_path):
     """Otherwise the page could open another incident, and then tell the AI that the clock of that one has moved."""
     server, desk = a_desk(tmp_path)
@@ -683,7 +792,7 @@ def test_nothing_else_happens_while_the_clock_moves(tmp_path):
         click = asyncio.create_task(desk.tool("advance_clock", {"incident_id": "a"}))
         await asyncio.sleep(0)
         for other in (desk.tool("open_incident", {"incident_id": "b"}), desk.tool("decide", {"incident_id": "a"}), desk.message("hello")):
-            with pytest.raises(studio.Refused, match="still being worked on"):
+            with pytest.raises(studio.Refused, match="still being processed"):
                 await other
         assert not (await desk.tool("show_panel", {"incident_id": "a"}))["isError"]
         moving.set()

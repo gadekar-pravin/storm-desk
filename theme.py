@@ -5,7 +5,7 @@ from pathlib import Path
 
 from prefab_ui.themes import Theme
 
-INK, QUIET, PAPER = "#17262f", "#4a5c66", "#ffffff"
+INK, QUIET, LINE, PAPER = "#17262f", "#4a5c66", "#c3ced3", "#ffffff"
 DANGER, WATER = "#a8124f", "#2f6f8f"
 LAND, SEA, COAST = "#f8f6ee", "#a3c8da", "#2c5f78"  # the map: warm and light against cool and deeper
 CREWS = (
@@ -19,6 +19,7 @@ PLANS = ("#8ab3c6", "#5f95ae", "#2f6f8f", "#17425a")  # saved plans in a compari
 TO_MOVE = "#d3dbdf"  # beside them, how many people have to move
 FONTS = Path(__file__).parent / "static" / "fonts"
 TEXT = "'Barlow', ui-sans-serif, system-ui, sans-serif"
+CODE = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace"  # the names of tools, nothing else
 NARROW = "'Barlow Semi Condensed', 'Arial Narrow', sans-serif"
 
 
@@ -36,14 +37,31 @@ def face(family: str, weight: int, file: str) -> str:
 LOADING = f"{face('Barlow', 400, 'barlow-latin-400-normal.woff2')}body {{ background: {PAPER}; color: {INK}; font: 16px {TEXT}; }}"  # before the page is there
 RULES = f"""
 .pf-app-root {{ padding: 0; }}
-h1, h2, .pf-card-title, .narrow {{ font-family: {NARROW}; font-weight: 600; letter-spacing: 0; }}
-.pf-card-title {{ font-size: 1.375rem; line-height: 1.2; }}
+h1, h2, .pf-card-title, .pf-dialog-title, .font-bold, .narrow {{ font-family: {NARROW}; font-weight: 600; letter-spacing: 0; }}
+.pf-card-title, .pf-dialog-title {{ font-size: 1.375rem; line-height: 1.2; }}
 .pf-card {{ --tw-ring-shadow: 0 0 #0000; box-shadow: none; border-top: 2px solid {INK}; border-radius: 0; background: none; overflow: visible; }}
 .pf-card-header, .pf-card-content {{ padding-inline: 0; }}
 @media (max-width: 1023px) {{
   .sheet:not(:empty) {{ position: fixed; inset: auto 0 0 0; z-index: 40; max-height: 75vh; overflow-y: auto; padding: 0 1rem 1rem; background: {PAPER}; box-shadow: 0 -8px 32px rgb(23 38 47 / 0.35); }}
 }}
-.pf-badge {{ border-radius: 0; }}
+@media (max-width: 639px) {{  /* a phone: no room for the small curve, nor for Moved beside To move and Left */
+  .places :is(th, td) {{ padding-inline: 3px; }}
+  .places :is(th, td) button {{ padding-inline: 0; }}
+  .places.flood :is(th, td):nth-child(3), .places.flood :is(th, td):nth-child(6):not(:last-child) {{ display: none; }}
+}}
+.pf-badge, .pf-dialog-close {{ border-radius: 0; }}
+[data-sonner-toast][data-styled=true] {{ font: 500 0.875rem/1.4 {TEXT}; background: {PAPER}; color: {INK}; border: 1px solid {INK}; border-radius: 0; }}
+.pf-progress, .pf-progress-track, .pf-progress-indicator, .pf-slider-track, .pf-slider-range {{ border-radius: 0; }}
+.behind, .behind .pf-progress, .behind .pf-progress-track {{ background: {DANGER}; }}
+.pf-progress-indicator.water {{ background: {WATER}; }}
+.talk {{ display: flex; flex-direction: column-reverse; max-height: 60vh; overflow-y: auto; }}
+.talk > * {{ margin-bottom: auto; }}  /* a short conversation starts at the top */
+.rule::after {{ content: ""; flex: 1; border-top: 1px solid {LINE}; }}
+@media (min-width: 1024px) {{
+  .talk {{ height: calc(100vh - 15rem); max-height: none; }}
+  .sheet:not(:empty) ~ * .talk {{ height: 22rem; }}
+}}
+.scrolls > * {{ flex-shrink: 0; }}  /* the whole question scrolls, not the table inside it; the buttons stay in sight */
 .sea {{ background: {SEA}; }}
 .choices {{ gap: 0; }}
 .choices > div {{ border: 1px solid {INK}; margin-top: -1px; padding-left: 14px; }}
@@ -60,6 +78,7 @@ THEME = Theme(
     light_css={
         "radius": "0",
         "font-sans": TEXT,
+        "font-mono": CODE,
         "background": PAPER,
         "foreground": INK,
         "card": PAPER,
@@ -74,7 +93,7 @@ THEME = Theme(
         "muted-foreground": QUIET,
         "accent": "#e6edf0",
         "accent-foreground": INK,
-        "border": "#c3ced3",
+        "border": LINE,
         "input": "#7c8f99",
         "ring": WATER,
         "destructive": DANGER,

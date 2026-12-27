@@ -74,7 +74,7 @@ def quake_places(seen: dict) -> tuple[list[dict], list[dict]]:
         }
         for c in cities
     ]
-    return places, [{"place": c["id"], "why": "USGS gives no population figure for it"} for c in cities if c["people"] is None]
+    return places, [{"place": c["id"], "why": "USGS gives no population figure for this place"} for c in cities if c["people"] is None]
 
 
 def km(a: dict, b: dict) -> float:
@@ -102,7 +102,7 @@ def substitutes(incident: dict, place: str) -> list[dict]:
                 "what": f"the nearest judged place, {near['id']}, {km(here, near):.0f} km away",
                 "level": ranked["level"],
                 "evidence": ranked["evidence"],
-                "limit": "This is another place. Its level does not hold here.",
+                "limit": "That is another place. Its level does not apply here.",
             },
         ]
     impact = look(incident, "impact")
@@ -122,6 +122,6 @@ def substitutes(incident: dict, place: str) -> list[dict]:
             "what": f"the nearest place with a figure, {near['id']}, {km(here, near):.0f} km away",
             "shaking": near["shaking"],
             "people": near["people"],
-            "limit": "This is another place. Do not use its figure here.",
+            "limit": "That is another place. Do not use its figure here.",
         },
     ]

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from planning import count
+
 PACKS = {
     "Start": ["list_incidents", "create_incident", "read_incident"],
     "Incident": ["update_incident", "get_detail", "read_playbook", "delete_incident"],
@@ -40,7 +42,7 @@ def packs(incident: dict | None) -> dict[str, tuple[bool, str]]:
         "Evidence gap": pack(
             bool(incident["gaps"]),
             "a place cannot be judged" if flood else "a place has no population figure",
-            "no gap in the evidence is known",
+            "there is no known gap in the evidence",
         ),
         "Planning": pack(
             flood and bool(incident["places"]),
@@ -49,13 +51,13 @@ def packs(incident: dict | None) -> dict[str, tuple[bool, str]]:
         ),
         "Repair": pack(
             bool(conflicts or shortfalls),
-            f"the chosen plan has {conflicts} conflict(s) and {shortfalls} shortfall(s)",
-            "the chosen plan has no conflict and no shortfall" if plan else no_plan,
+            f"the chosen plan has {count(conflicts, 'conflict')} and {count(shortfalls, 'shortfall')}",
+            "the chosen plan has no conflicts or shortfalls" if plan else no_plan,
         ),
         "Compare": pack(len(incident["plans"]) > 1, "there are two or more plans", "there are fewer than two plans"),
         "Release": pack(
             bool(plan) and not conflicts,
-            "the chosen plan has no conflict",
-            f"the chosen plan has {conflicts} conflict(s)" if plan else no_plan,
+            "the chosen plan has no conflicts",
+            f"the chosen plan has {count(conflicts, 'conflict')}" if plan else no_plan,
         ),
     }

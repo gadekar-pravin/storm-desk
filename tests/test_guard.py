@@ -113,7 +113,7 @@ def test_the_same_question_gets_another_answer(desk, flood):
     """The proof from the spec, section 5."""
     flood.step("rank_flood_places"), flood.step("create_plan", name="First", actions=FIRST)
     names, closed = find(desk, "repair the plan", flood.id)
-    assert names == [] and closed == {"Repair": "Repair is closed: the chosen plan has no conflict and no shortfall."}
+    assert names == [] and closed == {"Repair": "Repair is closed: the chosen plan has no conflicts or shortfalls."}
     flood.step("advance_clock", role="coordinator")
     names, closed = find(desk, "repair the plan", flood.id)
     assert set(names) == {"suggest_repairs", "apply_repair"} and not closed

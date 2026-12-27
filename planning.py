@@ -54,6 +54,10 @@ def nearest(scenario_id: str, place: str) -> list[str]:
     return [x["id"] for x in sorted(s["shelters"], key=lambda x: evidence.km(here, x))]
 
 
+def count(n: int, what: str) -> str:
+    return f"{n} {what}{'s' * (n != 1)}"
+
+
 def moved(plan: dict, need: dict) -> dict[str, int]:
     return {p: sum(a["people"] for a in plan["actions"] if a["place"] == p) for p in need}
 

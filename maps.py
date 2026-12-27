@@ -1,12 +1,14 @@
-"""The map of a flood: who is left behind, and which shelter the others go to. One drawing for each plan or repair."""
+"""The map of a flood: who is left behind, and which shelter the others go to. One drawing for each plan or repair.
+And the earthquakes after the main one, because the ready chart cannot name a dot."""
 
 from collections import defaultdict
+from html import escape
 from itertools import pairwise
-from math import dist, hypot, sqrt
+from math import ceil, dist, hypot, sqrt
 
 import evidence
 import planning
-from theme import COAST, CREWS, DANGER, INK, LAND, NARROW, PAPER, QUIET, SEA, stroke
+from theme import COAST, CREWS, DANGER, INK, LAND, LINE, NARROW, PAPER, QUIET, SEA, WATER, stroke
 
 WIDTH, HEIGHT, DEGREE = 520, 745, 420  # DEGREE: this many units for one degree. Near the equator, east and north are equal enough.
 BIGGEST = 28  # the radius for the largest number of people that any place can have to move
@@ -211,4 +213,47 @@ def tag(words: str, colour: str, way: tuple, r: float, marks: list[tuple], texts
         f'<rect x="{x0:.1f}" y="{y0:.1f}" width="{wide:.0f}" height="{high}" rx="10" fill="{PAPER}" stroke="{colour}" stroke-width="2"/>'
         f'<text x="{x:.1f}" y="{y + 5:.1f}" text-anchor="middle" font-size="14" fill="{INK}">{words}</text>',
         (x0, y0, x0 + wide, y0 + high),
+    )
+
+
+def quakes(main: float, others: list[dict]) -> str:
+    """Each earthquake by hours after the main one and by magnitude. The two strongest have their names beside them."""
+    left, right, top, bottom, low = 26, 428, 14, 214, 4
+    high, last = max(ceil(main), low + 1), max(1, ceil(max((q["hours"] for q in others), default=1)))
+
+    def x(hours: float) -> float:
+        return round(left + (right - left) * hours / last, 1)
+
+    def y(size: float) -> float:
+        return round(bottom - (bottom - top) * (size - low) / (high - low), 1)
+
+    out, says = [], f"Earthquakes by magnitude and by hours after the main earthquake. Main earthquake: {main}."
+    for size in range(low, high + 1):
+        out.append(
+            f'<path d="M{left} {y(size)} H{right}" stroke="{INK if size == low else LINE}"/><text x="{left - 8}" y="{y(size) + 4}" text-anchor="end">{size}</text>'
+        )
+    out += [f'<text x="{x(h)}" y="{bottom + 18}" text-anchor="middle">{h}</text>' for h in range(0, last + 1, ceil(last / 8))]
+    out.append(f'<text x="{(left + right) / 2}" y="{bottom + 38}" text-anchor="middle">Hours after the main earthquake</text>')
+    strongest = max(others, key=lambda q: q["magnitude"], default=None)
+    out += [
+        f'<circle cx="{x(q["hours"])}" cy="{y(q["magnitude"])}" r="4" fill="{WATER}" fill-opacity="0.6"/>'
+        for q in others
+        if q is not strongest
+    ]
+
+    def named(hours: float, size: float, first: str, second: str = "") -> None:
+        side, anchor = (12, "start") if hours <= last / 2 else (-12, "end")
+        out.append(f'<circle cx="{x(hours)}" cy="{y(size)}" r="6" fill="{INK}"/>')
+        out.append(
+            f'<text x="{x(hours) + side}" y="{y(size) + 4}" text-anchor="{anchor}" font-weight="600" fill="{INK}">{escape(first)}</text>'
+        )
+        if second:
+            out.append(f'<text x="{x(hours) + side}" y="{y(size) + 22}" text-anchor="{anchor}">{escape(second)}</text>')
+
+    named(0, main, f"{main}, the main earthquake")
+    if strongest:
+        named(strongest["hours"], strongest["magnitude"], f"{strongest['magnitude']} at {strongest['time']} UTC", strongest["where"])
+        says += f" Strongest later earthquake: {strongest['magnitude']} at {strongest['time']} UTC, {strongest['where']}."
+    return (
+        f'<svg viewBox="0 0 440 256" width="100%" role="img" aria-label="{escape(says)}" font-size="15" fill="{QUIET}">{"".join(out)}</svg>'
     )

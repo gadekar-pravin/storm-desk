@@ -27,6 +27,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 import agent
+import planning
 import stage
 import theme
 
@@ -47,28 +48,29 @@ PAGE_MAY_CALL = {
 }
 MAX_TEXT = 500
 WAIT = "The duty officer is still working. Wait for the answer, then send this again."
-SAVING = "The last click is still being worked on. Wait a moment, then try again."
+SAVING = "Your last click is still being processed. Wait a moment, then try again."
 
 
 # What the user reads when a click is refused. The text for the model stays in the tool log.
 PLAIN = {
-    "CHANGED_MEANWHILE": "Something changed just before your click, so nothing was saved. Wait a second for the newest state, then try again.",
-    "CHANGED_SINCE_SHOWN": "Something changed after this request was made, so it can no longer be approved. Nothing was done. Look at the current state, then ask for it again.",
+    "CHANGED_MEANWHILE": "Something changed just before your click, so nothing was saved. Wait a second for the latest state, then try again.",
+    "CHANGED_SINCE_SHOWN": "Something changed after this request was made, so it can no longer be approved. Nothing was done. Check the current state, then request it again.",
     "ALREADY_DECIDED": "This request is no longer waiting for a decision. Nothing was changed.",
-    "ALREADY_APPROVED": "This plan is already approved, and nothing changed since.",
+    "ALREADY_APPROVED": "This plan is already approved, and nothing has changed since.",
     "HAS_CONFLICTS": "The plan has a conflict, so it cannot be submitted. Repair it first.",
     "NOT_OPEN_YET": "This is not possible in the current state of the incident. Nothing was changed.",
     "END_OF_EXERCISE": "This is the last day of the exercise. The clock did not move.",
-    "SOURCE_FAILED": "There is no usable evidence for this step right now. Nothing was changed, and no value was made up. Try once more in a moment.",
+    "SOURCE_FAILED": "There is no usable evidence for this step right now. Nothing was changed, and no value was made up. Try again in a moment.",
     "BAD_ARGUMENTS": "This input is missing something, or it is too short or too long. Nothing was changed.",
-    "READ_ONLY": "This page is read-only. Only the coordinator can change something.",
+    "READ_ONLY": "This page is read-only. Only the coordinator can make changes.",
     "NO_INCIDENT": "This incident no longer exists.",
-    "DAMAGED_FILE": "The file of this incident cannot be read. It was left as it is.",
+    "DAMAGED_FILE": "This incident file cannot be read. It was left unchanged.",
     "BUSY": "Another change is being saved. Please try again.",
 }
 # The search shows most tools only when they are open, so the MCP client warns at every call that it does not know them.
 logging.getLogger("client").addFilter(lambda r: "not listed by server" not in r.getMessage())
-UNREADABLE = "The file of this incident cannot be read. It was left as it is."
+MOVED_ON = "Another incident is open now, so nothing was changed. Wait a second for the page to update."
+UNREADABLE = "This incident file cannot be read. It was left unchanged."
 EVERY_PANEL = ("numbers", "repair", "plan", "chart", "places", "gaps")
 
 
@@ -76,7 +78,7 @@ def plainly(answer: dict) -> dict:
     """The answer to a click. A refusal gets the sentence for people."""
     if answer["isError"]:
         code = answer["content"][0]["text"].split(":")[0]
-        answer["content"][0]["text"] = PLAIN.get(code, "This did not work. Look at the current state before you try again.")
+        answer["content"][0]["text"] = PLAIN.get(code, "This did not work. Check the current state before you try again.")
     return answer
 
 
@@ -103,16 +105,14 @@ def step(event: dict) -> dict:
     }
 
 
-def tree(incident: dict | None, received: set[str], used: set[str]) -> list[dict]:
-    """The tool packs for the page: what is open now and why, and which of the tools the AI has found and used."""
-    nodes = [{"id": "always", "label": "Always visible: search_tools, call_tool, open_dashboard"}]
+def groups(incident: dict | None, received: set[str], used: set[str]) -> dict[str, list[dict]]:
+    """The tool packs for the page: which are open now and why, and which of their tools the AI has found and used."""
+    out = {"open": [], "closed": []}
     for pack, (is_open, why) in stage.packs(incident).items():
-        nodes.append({"id": pack, "label": f"{pack}, {'open' if is_open else 'closed'}: {why}"})
-        nodes += [
-            {"id": t, "label": f"{t}, {'used' if t in used else 'found' if t in received else 'not found yet'}", "parentId": pack}
-            for t in stage.PACKS[pack]
-        ]
-    return nodes
+        tools = [{"name": t, "state": "used" if t in used else "found" if t in received else "not found yet"} for t in stage.PACKS[pack]]
+        count = planning.count(len(tools), "tool")
+        out["open" if is_open else "closed"].append({"name": pack, "why": why[0].upper() + why[1:], "count": count, "tools": tools})
+    return out
 
 
 class Desk:
@@ -123,6 +123,8 @@ class Desk:
         self.key = secrets.token_urlsafe(24)
         self.event = 0  # goes up whenever anything on this page changes
         self.messages: list[dict] = []
+        self.part = 0  # goes up when the user asks something, opens another incident or moves the clock
+        self.placing = False  # the newest question still waits for its incident and day
         self.steps: list[dict] = []
         self.looking_at = ""
         self.incident: str | None = None  # the incident that the AI worked on last
@@ -144,9 +146,28 @@ class Desk:
     def running(self) -> bool:
         return bool(self.task and not self.task.done())
 
-    def say(self, speaker: str, text: str) -> None:
-        self.messages.append({"who": speaker, "text": text})
+    def say(self, speaker: str, text: str, part: int | None = None) -> None:
+        """An answer names the part of its question: the page may have moved on in the meantime."""
+        part = self.part if part is None else part
+        same = next((m for m in reversed(self.messages) if m["part"] == part), {"at": None, "about": ""})
+        self.messages.append({"who": speaker, "text": text, "part": part, "at": same["at"], "about": same["about"]})
         self.event += 1
+
+    def place_messages(self, incident: dict) -> None:
+        """The question that is being answered belongs to the incident and the day that it ends with. After that nothing moves it."""
+        at, about = (incident["id"], incident["clock"]), f"{incident['title']}, {planning.day(incident['clock'])}"
+        for m in self.messages:
+            if m["part"] == self.part and m["at"] != at:
+                m |= {"at": at, "about": about}
+                self.event += 1
+
+    def talk(self) -> list[dict]:
+        """The last messages. The first one about an incident or a day also says so; two incidents may have the same name."""
+        last = self.messages[-20:]
+        return [
+            {"who": m["who"], "text": m["text"], "about": m["about"] if m["at"] != before["at"] else ""}
+            for before, m in zip([{"at": None}, *last], last, strict=False)
+        ]
 
     async def call(self, name: str, args: dict) -> dict:
         """One call from the page to the MCP server, with the rights of this page. The answer has the MCP form."""
@@ -158,7 +179,7 @@ class Desk:
 
     async def tool(self, name: str, args: dict) -> dict:
         if name not in PAGE_MAY_CALL:
-            raise Refused("The page may not use this tool.")
+            raise Refused("This page is not allowed to use this tool.")
         if name == "poll_desk":
             return result(await self.news(args))
         if name == "stop_run":
@@ -171,12 +192,14 @@ class Desk:
         if name == "open_incident":
             if self.leader:
                 raise Refused("This page shows what the coordinator opens.")
+            self.part += 1
             self.open(args.get("incident_id") or None)
             return result({})
         # A click in a tab that is behind. The observer page is left to the MCP server, which refuses it every change.
         if not self.leader and (not self.show or args.get("incident_id") != self.show["incident_id"]):
-            raise Refused("Another incident is open now, so nothing was changed. Wait a second for the page to follow.")
+            raise Refused(MOVED_ON)
         self.changing = True
+        self.part += name == "advance_clock"
         try:
             return plainly(await self.call(name, args))
         finally:
@@ -191,6 +214,7 @@ class Desk:
         """Show an incident with everything there is, or go back to the list."""
         self.show = {"incident_id": incident_id, "headline": headline, "panels": list(EVERY_PANEL)} if incident_id else None
         self.main, self.revision, self.incident, self.looking_at, self.clock = None, None, incident_id, "", ""
+        self.incident_now = None
         self.event += 1
 
     async def news(self, args: dict) -> dict:
@@ -198,6 +222,7 @@ class Desk:
         async with self.lock:
             if self.leader and self.leader.show is not self.followed:
                 self.followed = show = self.leader.show
+                self.part += 1
                 self.open(show and show["incident_id"])
                 self.show = show
             if not self.show:
@@ -211,7 +236,7 @@ class Desk:
                     gone = seen["content"][0]["text"].startswith("NO_INCIDENT")
                     self.open(None)
                     self.say("Storm Desk", "This incident was deleted." if gone else UNREADABLE)
-                elif incident and (incident["revision"] != self.revision or self.main is None):
+                elif incident and self.show is show and (incident["revision"] != self.revision or self.main is None):
                     if self.revision and incident["revision"] != self.revision:  # the headline was about an older state
                         self.show = show = show | {"headline": ""}  # then the page writes one from the file
                     drawn = await self.call("open_dashboard", show)
@@ -223,6 +248,9 @@ class Desk:
                         self.event += 1
                 if self.show is show:
                     self.incident_now = incident
+                    if incident and self.placing:
+                        self.place_messages(incident)
+                        self.placing = self.running
             if args.get("seen") == self.event:
                 return {"event": self.event}
             out = {
@@ -233,14 +261,14 @@ class Desk:
                     "incident_id": self.show["incident_id"] if self.show else None,
                     "revision": self.revision,
                     "clock": self.clock,
-                    "messages": self.messages[:-21:-1],  # the newest first, so that the box for typing stays in view
+                    "messages": self.talk(),
                     "steps": self.steps[:-31:-1],
                     "running": self.running,
                     "ai": bool(self.model),
                     "saved": self.saved.get("incidents", []),
                     "damaged": self.saved.get("damaged_files", []),
                     "received": len(self.received) + 3,
-                    "packs": tree(self.incident_now if self.show else None, self.received, self.used),
+                    "packs": groups(self.incident_now if self.show else None, self.received, self.used),
                 },
             }
             item = args.get("item")
@@ -257,7 +285,15 @@ class Desk:
         if len(text) > MAX_TEXT:
             raise Refused(f"This has {len(text)} characters. Please use at most {MAX_TEXT}.")
         self.free()
+        if self.leader:  # the browser may still show the incident from before the coordinator went on
+            now, here = self.leader.show, self.show
+            if (now and now["incident_id"]) != (here and here["incident_id"]) or (here and not self.incident_now):
+                raise Refused(MOVED_ON)
+        self.part += 1
         self.say("You", text)
+        if self.leader and self.incident_now:  # an observer only asks, and the coordinator may go on meanwhile
+            self.place_messages(self.incident_now)
+        self.placing = not self.leader
         if not self.model:
             self.say("Storm Desk", "There is no Gemini key, so the duty officer cannot answer.")
             return {}
@@ -278,13 +314,13 @@ class Desk:
             if self.leader and args["incident_id"] != self.incident:
                 return  # the observer page stays with the coordinator's incident
             if self.show and self.show["incident_id"] != args["incident_id"]:
-                self.looking_at = ""
+                self.looking_at, self.incident_now = "", None
             self.show, self.main, self.revision, self.incident = args, None, None, args["incident_id"]
 
         def touched(incident_id: str) -> None:
             self.incident = incident_id
 
-        log = None
+        log, part = None, self.part
         try:
             log = agent.RunLog(self.logs, self.secret, heard)
             about = agent.context(self.incident, self.looking_at, self.messages[:-1][-6:])
@@ -292,14 +328,14 @@ class Desk:
         except asyncio.CancelledError:
             if log:
                 log.add("stopped")
-            answer = "You stopped this. The last change may or may not have been saved. The dashboard shows what is there; if it is empty, ask for the list of incidents."
+            answer = "You stopped this. The last change may or may not have been saved. The dashboard shows what is there. If it is empty, ask for the list of incidents."
         except Exception as e:  # such as a full disk: the log cannot be written
             print(f"{type(e).__name__} during a run", file=sys.stderr)
-            answer = "Something went wrong on this computer, so I stopped. The terminal shows what it was."
+            answer = "Something went wrong on this computer, so I stopped. The terminal shows what happened."
         if self.incident and (self.show is None or self.show["incident_id"] != self.incident):  # the AI ended before it showed its work
-            self.open(self.incident, "This is what was saved so far")
+            self.open(self.incident, "This is what has been saved so far")
         self.task = None
-        self.say("Duty officer", answer)
+        self.say("Duty officer", answer, part)
 
     async def context(self, text: str) -> dict:
         self.looking_at = text.strip()[:200]
@@ -328,7 +364,7 @@ async def desk_server(data: Path):
     try:
         for _ in range(150):
             if process.returncode is not None:
-                raise RuntimeError("The Storm Desk MCP server stopped at the start. Its message is above.")
+                raise RuntimeError("The Storm Desk MCP server stopped while starting. See its message above.")
             with contextlib.suppress(OSError):
                 (await asyncio.open_connection("127.0.0.1", port))[1].close()
                 break
@@ -355,7 +391,7 @@ PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Storm Desk</title>
 <style>html,body{margin:0;height:100%}iframe{display:block;border:0;width:100%;height:100%}
 #wait{position:absolute;margin:40px;}LOADING_LOOK</style></head>
-<body><p id="wait" role="status">Storm Desk is loading.<noscript> It needs JavaScript.</noscript></p><iframe id="app" title="Storm Desk" sandbox="allow-scripts allow-forms"></iframe>
+<body><p id="wait" role="status">Storm Desk is loading.<noscript> JavaScript is required.</noscript></p><iframe id="app" title="Storm Desk" sandbox="allow-scripts allow-forms"></iframe>
 <script type="application/json" id="page">PAGE_DATA</script><script type="module" src="/host.js"></script></body></html>"""
 
 
@@ -369,7 +405,7 @@ def create_app(data: Path, logs: Path, model=None, key: str = "") -> Starlette:
             given, origin = request.headers.get("x-page-key", "").encode(), request.headers.get("origin")
             desk = next((d for d in desks.values() if hmac.compare_digest(given, d.key.encode())), None)
             if desk is None or (origin and origin != f"{request.url.scheme}://{request.headers.get('host')}"):
-                return JSONResponse({"message": "Storm Desk was started again. Reload the page."}, status_code=403)
+                return JSONResponse({"message": "Storm Desk was restarted. Reload the page."}, status_code=403)
             raw = b""
             async for chunk in request.stream():
                 raw += chunk
@@ -386,7 +422,9 @@ def create_app(data: Path, logs: Path, model=None, key: str = "") -> Starlette:
                 return JSONResponse({"message": str(e)}, status_code=409)
             except Exception as e:
                 print(f"{type(e).__name__} while answering the page", file=sys.stderr)
-                return JSONResponse({"message": "The Storm Desk server did not answer. Check the terminal where it runs."}, status_code=502)
+                return JSONResponse(
+                    {"message": "The Storm Desk server did not respond. Check the terminal where it is running."}, status_code=502
+                )
 
         return endpoint
 

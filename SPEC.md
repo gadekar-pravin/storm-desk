@@ -227,7 +227,7 @@ The same idea is used for knowledge (`read_playbook` loads a short guide only wh
 
 | | `search_tools("repair the plan")` |
 |---|---|
-| 14 August | No open tool. "Repair is closed: the chosen plan has no conflict and no shortfall." |
+| 14 August | No open tool. "Repair is closed: the chosen plan has no conflicts or shortfalls." |
 | 15 August | `suggest_repairs`, `apply_repair`, with their inputs |
 
 **The AI must use what opens.** After "Next day", the page sends the AI a message. It searches, finds the repair tools, asks for options and recommends one. The user does not do this alone.
@@ -242,7 +242,7 @@ The same idea is used for knowledge (`read_playbook` loads a short guide only wh
 
 **Why not unlock tools per connection?** The current MCP specification forbids a tool list that changes because of other requests on a connection. The incident ID in the request decides instead. This also survives a reconnect.
 
-**The "Tools" panel** lists the packs in a `Tree`, open or closed with the reason. It changes only because of real searches and calls. It shows how many of the 28 definitions the AI has received so far.
+**The "Tools" panel** lists the packs in two groups, open and closed, each with the reason; a pack folds out to its tools. It changes only because of real searches and calls. It shows how many of the 28 definitions the AI has received so far.
 
 **An honest comparison.** We run the main prompt once with search and once with all definitions up front, with the same recorded data. The README shows both: model calls, input tokens, time and result. If search does not save tokens, the README says so.
 
@@ -264,9 +264,9 @@ The same idea is used for knowledge (`read_playbook` loads a short guide only wh
 | Top bar | Title, clock, "Next day", role, "Training exercise" | The same, without "Next day" |
 | Numbers | 4 `Metric`s: places High or worse, people moved, places left out, free crews | 4 `Metric`s: magnitude, strongest shaking, further earthquakes, people in shaking 7 or more |
 | Map | `Svg` in `Pages`: people to move, people left behind, and who goes to which shelter; one drawing for each repair | None |
-| Main chart | One small `LineChart` for each river: flow as % of the high level, with the line where High starts | `ScatterChart`: earthquakes by time and magnitude |
+| Main chart | One small `LineChart` for each river: flow as % of the high level, with the line where High starts | `Svg`: earthquakes by time and magnitude, the two strongest named |
 | Places | `DataTable` with a level `Badge` and a `Sparkline`; a click opens the place | `DataTable` with shaking and population; "no figure" where it is missing |
-| Second part | Plan board: one line of a `Table` per crew with place, people and shelter | `BarChart`: people by strength of shaking |
+| Second part | Plan board: one line of a `Table` per crew with place, people and shelter | `Progress` rows: people by strength of shaking, with the numbers |
 | Repair | The options, one at a time, switched on the page. Always shown while the chosen plan has a conflict. | None |
 | Approval | A `Dialog` with everything that is approved | The same, for a deletion |
 | Detail | A place, or a gap | City |
@@ -352,7 +352,7 @@ These are the exact texts, as MCP tool errors. `tests/test_errors.py` produces e
 
 | Case | Text |
 |---|---|
-| Closed pack | `NOT_OPEN_YET: apply_repair is closed because the chosen plan has no conflict and no shortfall. Nothing was changed. Call read_incident to see the current state.` |
+| Closed pack | `NOT_OPEN_YET: apply_repair is closed because the chosen plan has no conflicts or shortfalls. Nothing was changed. Call read_incident to see the current state.` |
 | Observer | `READ_ONLY: You are connected as an observer, so assign_crew was refused. Nothing was changed. Do not try again. Tell the user that a coordinator must make this change.` |
 | AI tries to approve | `PERSON_NEEDED: Only the coordinator can approve. Nothing was released. Call submit_plan, then tell the user that the plan is waiting for their decision.` |
 | Unsafe shelter | `SHELTER_UNSAFE: The shelter in Aluva is in an Extreme area on 15 August. Nothing was saved. Choose Kochi, Thrissur or Kottayam, or leave the shelter out.` |
@@ -362,7 +362,7 @@ These are the exact texts, as MCP tool errors. `tests/test_errors.py` produces e
 | File changed | `CHANGED_MEANWHILE: The incident is at revision 9; you sent revision 7. Nothing was saved. Call read_incident, look at what changed, then try again.` |
 | No such scenario | `NO_SCENARIO: There is no exercise for Chennai, 2015-12-01. Nothing was created. Available: Kerala, 14 August 2018 (flood); Kathmandu, 25 April 2015 (earthquake). Ask the user which one they want.` |
 | End of the exercise | `END_OF_EXERCISE: This exercise ends on 15 August 2018. The clock did not move. Work with the current evidence.` |
-| Source fails, no copy | `SOURCE_FAILED: Open-Meteo did not answer in 10 seconds, and there is no recorded copy. No value was made up, and nothing was changed. Try once more, then tell the user what is missing.` |
+| Source fails, no copy | `SOURCE_FAILED: Open-Meteo did not respond within 10 seconds, and there is no recorded copy. No value was made up, and nothing was changed. Try once more, then tell the user what is missing.` |
 | Wrong arguments | `BAD_ARGUMENTS: assign_crew: "place" is missing. Nothing was changed. Example: {"incident_id": "kerala-flood-3f9a1c20", "base_revision": 3, "plan": "1", "crew": "boat-1", "place": "aluva"}` |
 | Unknown tool | `UNKNOWN_TOOL: There is no tool named assign_boat. Nothing was changed. Call search_tools with a few words, such as "assign crew".` |
 
@@ -486,7 +486,7 @@ Two advisors reviewed it before the commit. Fixed because of them: an old headli
 - **The plan board.** One card for each crew with a `Select`. A change goes through `assign_crew`, so the plan is checked again at once.
 - **The slider** moves the line in the chart, the count, and the levels in the table, which then carry a question mark.
 - **A place** opens beside the tables: its flow in m³/s with both levels, its rain, and the crews that go there. A gap shows what is known nearby and takes a report from the field.
-- **The "Tools" tab** shows all packs as a `Tree`, open or closed with the reason, and which tools the AI has found and used.
+- **The "Tools" tab** shows all packs, open or closed with the reason, and which tools the AI has found and used.
 - The page writes its own headline from the file as soon as the state changes, until the AI writes a new one. While the user works on a plan, the plan stays at the top.
 - A choice on the page (a crew's place, a repair, an open dialog, a typed reason) belongs to one revision of one incident. Any change closes the dialog, so nobody can approve something other than what they opened.
 - Accepted: if the incident changes between the two questions of one poll, the page shows the newer state a second later. Every button carries the revision that it was drawn with, so a click on an old state is refused.
@@ -502,7 +502,7 @@ Two advisors reviewed it before the commit. Fixed because of them: an old headli
 
 **Step 6, built on 27 December 2026.** Two live runs of the contrast prompt are in `logs/step-6/`: 9 and 7 model calls, nothing refused, and no search returned a flood tool. In both, the AI left the charts out, because the description of that panel spoke only of rivers. It now names both hazards; that change was made after these runs. A test holds the same for the natural phrases.
 
-- **The dashboard** has other parts than the flood: magnitude and shaking as numbers, a `ScatterChart` of the 36 earthquakes by time and size, a `BarChart` of people by strength of shaking, and a ranked table. It has no crews, no plan and no "Next day".
+- **The dashboard** has other parts than the flood: magnitude and shaking as numbers, a chart of the 36 earthquakes by time and size, bars for the people by strength of shaking, and a ranked table. It has no crews, no plan and no "Next day".
 - **The gap is a different one.** These places are judged by their shaking; only the number of people is missing. So the page never says "cannot be judged" here, but "No population figure", and that this does not mean that nobody lives there.
 - "Strongest shaking" is 9, the maximum of the whole map. The strongest listed place is Kathmandu with 7.9.
 
@@ -599,3 +599,13 @@ Two independent reviews were completed on 27 December 2026, by Fable (`claude-fa
 | "Five levels of disclosure" was exaggerated | Two are claimed |
 | It was unclear who owns the page, and what `open_dashboard` does | Section 3 |
 | Gemini would have been tried only at step 3 | Step 0d |
+
+**The look, second round, built on 27 December 2026.** The map and its colours stayed as they were.
+
+- **Tools tab.** A large "5 of 28 tools received" with a bar, then the open and the closed packs, each with its reason. "Show 3 tools" folds a pack out. An `Accordion` was tried: in the version we use, its titles do not take values from a list that changes on the page.
+- **Conversation.** Each message says who speaks, the oldest is at the top, and a line marks each incident and day that the talk is about. An answer keeps the incident and day of its question, also when the coordinator goes on in the meantime.
+- **Start page.** One card for each example, which says where that example ends. For the coordinator, the box for a request is here; beside a dashboard, and for the observer, it stands under the conversation.
+- **Earthquake.** The ranking is on the left and the charts are on the right. Our own `Svg` replaces `ScatterChart`, which cannot name a dot. The two strongest earthquakes are named.
+- **People left behind** have a column in the table of places and a part of the bar under "People moved". On a phone the table leaves out the small curve and "Moved", so that "Left" fits.
+- **One look.** The colours, typefaces, weights and corners that the browser really draws were read out on every screen. Three parts of Prefab did not follow the theme (the short message after a click, the key numbers and the dialog); `theme.py` now covers them.
+- **Wording.** Every text that people see on the page was reviewed once for clearer English, and each change was checked by hand. The prompts that the page sends to the AI and the rules for the AI are unchanged. A few reasons and source messages are shared by the page and the tools, so the AI now reads the new wording there too.
