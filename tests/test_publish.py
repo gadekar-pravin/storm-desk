@@ -103,6 +103,11 @@ def test_the_page_promises_only_what_it_can_do(site):
     assert panels.RECORDED in text and panels.THE_END in text
 
 
+def test_the_link_to_the_video_is_one_that_the_host_page_may_open(site):
+    copy = json.loads((site / "site.json").read_text())
+    assert {a["url"] for a in every(copy["home"], "openLink")} == set(copy["links"]) == {panels.VIDEO}
+
+
 def test_nothing_private_gets_in(site):
     for f in site.rglob("*"):
         if f.is_file() and f.name not in ("app.html", "recorded.js"):  # Prefab's own page, and our code with a library

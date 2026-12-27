@@ -214,7 +214,7 @@ async def publish(folder: Path) -> dict:
     site.write(
         "site.json",
         json.dumps(
-            {"home": home, "first": first, "fast": panels.FAST, "refused": NOT_RECORDED, "films": scenes},
+            {"home": home, "first": first, "fast": panels.FAST, "refused": NOT_RECORDED, "links": [panels.VIDEO], "films": scenes},
             ensure_ascii=False,
             separators=(",", ":"),
         ),

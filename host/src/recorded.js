@@ -96,4 +96,4 @@ await open(site.home, async (path, body) => {
   if (path === "/ui/tool") return click(body.name, body.arguments);
   if (path === "/ui/message") throw new Error(site.refused);
   return {};
-});
+}, site.links);

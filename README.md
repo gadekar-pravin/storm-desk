@@ -178,7 +178,7 @@ What to expect:
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output, 307 tests, is in [`logs/video/tests.txt`](logs/video/tests.txt).
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The output of all 307 tests at the time of the video is in [`logs/video/tests.txt`](logs/video/tests.txt).
 
 Complete runs with Gemini, with every model call, tool call and answer. The first five are the runs in the [demo video](https://youtu.be/petI7vBV7f8), with live river data:
 

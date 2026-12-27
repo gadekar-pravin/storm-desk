@@ -7,7 +7,7 @@ from base64 import b64encode
 from datetime import datetime
 from functools import cache
 
-from prefab_ui.actions import Focus, SetInterval, SetState, ShowToast
+from prefab_ui.actions import Focus, OpenLink, SetInterval, SetState, ShowToast
 from prefab_ui.actions.mcp import CallTool, SendMessage, UpdateContext
 from prefab_ui.app import PrefabApp
 from prefab_ui.components import (
@@ -79,6 +79,7 @@ LEVELS = {
     "normal": "secondary",
 }
 FAST = 6  # times the speed of a saved run
+VIDEO = "https://youtu.be/petI7vBV7f8"
 # What the copy on the web says instead: there the tools do not run again, and most changes are not possible.
 RECORDED = "This is a recorded demo of Storm Desk. Each scenario plays a real run with Gemini, including its tool calls and dashboard. You can look around, go to the next day, and approve or decline the plan. To make other changes, run Storm Desk on your own computer."
 FILM = "This recording shows a real run with Gemini. The dashboard appears as soon as the duty officer opens it."
@@ -317,6 +318,9 @@ def recorded(films: dict[str, str]) -> None:
     with Column(gap=3):
         Heading("Choose a saved run", level=2, css_class="text-4xl leading-tight")
         Text(RECORDED, css_class="text-lg")
+        with Row(gap=3, align="center", css_class="flex-wrap"):
+            Button("Watch the video (5 min)", variant="outline", on_click=OpenLink(VIDEO))
+            Muted(VIDEO.removeprefix("https://"))  # Prefab says nothing if the browser blocks the new tab, so the address can be copied
     with Column(gap=2):
         with Grid(columns={"default": 1, "md": 2}, gap=6):
             for scenario_id, film in films.items():
