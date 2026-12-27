@@ -4,6 +4,8 @@ A training exercise for emergency planners. You describe a disaster in one sente
 
 It is an MCP server ([FastMCP](https://gofastmcp.com)), a small agent (Gemini) and a page made with [Prefab](https://prefab.prefect.io). River levels, rain and earthquakes are real. Crews, shelters and the number of people to move are simulated. It is not an official warning, and not a judgement of the real response.
 
+**[Watch the video](https://youtu.be/petI7vBV7f8)** (5 minutes): one prompt, the tool calls, the dashboard, an approval and a refused call, with Gemini live. Waiting times are cut, and the video says where.
+
 **[Try the recorded demo](https://stormdesk.pravingadekar.com)** in your browser. It plays recorded runs made with Gemini, and nothing needs to be installed. The full app, with a live AI, runs on your own computer.
 
 ## Start it
@@ -178,7 +180,7 @@ uv run pytest
 
 The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output, 307 tests, is in [`logs/video/tests.txt`](logs/video/tests.txt).
 
-Complete runs with Gemini, with every model call, tool call and answer. The first five are the runs in the demo video, with live river data:
+Complete runs with Gemini, with every model call, tool call and answer. The first five are the runs in the [demo video](https://youtu.be/petI7vBV7f8), with live river data:
 
 | What to see | Log |
 |---|---|
