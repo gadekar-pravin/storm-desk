@@ -13,8 +13,19 @@ from pathlib import Path
 from fastmcp.exceptions import ToolError
 from filelock import FileLock, Timeout
 
+from evidence import KINDS, SCENARIOS
+
 DATA = Path(os.environ.get("DESK_DATA") or Path(__file__).parent / "data" / "incidents")
 ID = re.compile(r"[a-z0-9-]{1,40}-[0-9a-f]{8}")
+KEYS = {
+    **dict.fromkeys(("id", "hazard", "scenario", "clock", "title", "goal"), str),
+    **dict.fromkeys(("places", "gaps", "plans", "history"), list),
+    "revision": int,
+    "evidence": dict | None,
+    "request": dict | None,
+    "released": dict | None,
+    "chosen_plan": str | None,
+}
 
 
 def file(incident_id: str) -> Path:
@@ -26,11 +37,26 @@ def file(incident_id: str) -> Path:
     return path
 
 
+def read(path: Path) -> dict:
+    """The incident, or a ValueError if this is not one that the tools can work with."""
+    i = json.loads(path.read_text(encoding="utf-8"))
+    if not isinstance(i, dict) or not all(k in i and isinstance(i[k], kind) for k, kind in KEYS.items()) or i["id"] != path.stem:
+        raise ValueError("not an incident")
+    s = SCENARIOS.get(i["scenario"])
+    if s is None or i["hazard"] != s["hazard"] or i["clock"] not in (s["clock"], s["next_clock"]):
+        raise ValueError("not one of the scenarios")
+    if not all(isinstance(x, dict) for k in ("places", "gaps", "plans", "history") for x in i[k]):
+        raise ValueError("a list with something else in it")
+    if i["evidence"] and (i["evidence"].keys() != {"clock", *KINDS[i["hazard"]]} or i["evidence"]["clock"] != i["clock"]):
+        raise ValueError("evidence for another moment")
+    return i
+
+
 def load(incident_id: str) -> dict:
     path = file(incident_id)
     try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except ValueError as e:
+        return read(path)
+    except (OSError, ValueError, RecursionError) as e:
         raise ToolError(
             f"DAMAGED_FILE: {path.name} cannot be read. It was left as it is. Use another incident, and tell the user that this file needs repair."
         ) from e
@@ -90,6 +116,7 @@ def create(slug: str, fields: dict, by: str) -> dict:
         {"id": f"{slug}-{secrets.token_hex(4)}", "revision": 1}
         | fields
         | {
+            "evidence": None,
             "places": [],
             "gaps": [],
             "plans": [],
@@ -104,12 +131,12 @@ def create(slug: str, fields: dict, by: str) -> dict:
     return incident
 
 
-def every() -> list[dict]:
-    """The good files only."""
-    out = []
+def every() -> tuple[list[dict], list[str]]:
+    """The good incidents, and the names of the files that cannot be read."""
+    good, damaged = [], []
     for path in sorted(DATA.glob("*.json")):
         try:
-            out.append(json.loads(path.read_text(encoding="utf-8")))
-        except ValueError:
-            continue
-    return out
+            good.append(read(path))
+        except (OSError, ValueError, RecursionError):
+            damaged.append(path.name)
+    return good, damaged

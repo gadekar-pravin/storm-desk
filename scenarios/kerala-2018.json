@@ -1,0 +1,66 @@
+{
+  "hazard": "flood",
+  "slug": "kerala-flood",
+  "title": "Kerala floods",
+  "says": "Kerala, 14 August 2018 (flood)",
+  "words": [
+    "kerala"
+  ],
+  "date": "2018-08-14",
+  "clock": "2018-08-14",
+  "next_clock": "2018-08-15",
+  "first_day": "2018-08-09",
+  "history": [
+    "1998-01-01",
+    "2017-12-31"
+  ],
+  "places": [
+    {
+      "id": "aluva",
+      "lat": 10.12,
+      "lon": 76.35,
+      "people": 400,
+      "high": 768.13,
+      "record": 1249.26
+    },
+    {
+      "id": "chalakudy",
+      "lat": 10.3,
+      "lon": 76.33,
+      "people": 300,
+      "high": 280.19,
+      "record": 461.38
+    },
+    {
+      "id": "chengannur",
+      "lat": 9.32,
+      "lon": 76.61,
+      "people": 300,
+      "high": 302.39,
+      "record": 552.35
+    },
+    {
+      "id": "idukki",
+      "lat": 9.85,
+      "lon": 76.97,
+      "people": 120,
+      "high": 154.6,
+      "record": 236.14
+    },
+    {
+      "id": "kottayam",
+      "lat": 9.59,
+      "lon": 76.52,
+      "people": 150,
+      "high": 31.73,
+      "record": 78.8
+    },
+    {
+      "id": "alappuzha",
+      "lat": 9.49,
+      "lon": 76.33,
+      "high": 5.71,
+      "record": 13.42
+    }
+  ]
+}

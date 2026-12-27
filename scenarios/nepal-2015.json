@@ -1,0 +1,15 @@
+{
+  "hazard": "earthquake",
+  "slug": "nepal-quake",
+  "title": "Nepal earthquake",
+  "says": "Kathmandu, 25 April 2015 (earthquake)",
+  "words": ["kathmandu", "nepal"],
+  "date": "2015-04-25",
+  "clock": "2015-04-25T12:11Z",
+  "next_clock": null,
+  "event": "us20002926",
+  "impact_version": "9",
+  "from": "2015-04-25T06:11Z",
+  "around": {"latitude": 28, "longitude": 85, "maxradiuskm": 300, "minmagnitude": 4.5},
+  "impact_file": "https://earthquake.usgs.gov/product/losspager/us20002926/us/1435877889937/pager.xml"
+}

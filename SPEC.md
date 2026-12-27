@@ -1,6 +1,6 @@
 # Storm Desk: specification
 
-**Status:** approved on 27 December 2026. Step 0 is built and its four gates hold (section 12).
+**Status:** approved on 27 December 2026. Steps 0 and 1 are built and their gates hold (section 12).
 
 Facts marked *checked* were tested on 27 December 2026 against the live data sources, or with `prefab-ui` 0.22.0 and `fastmcp` 4.2.11. Section 14 lists what is not proven.
 
@@ -65,6 +65,7 @@ Five places are judged by river flow. The levels come from the same model's own 
 - **High level** of a place: the flow that was exceeded on only 1% of the days from 1998 to 2017.
 - **Extreme:** above every single day from 1998 to 2017.
 - **Watch:** at least 90% of the high level.
+- **Order:** the highest percentage of the high level first. Where it is equal, the place with more people to move.
 
 Daily flow in m³/s (*checked*):
 
@@ -76,7 +77,7 @@ Daily flow in m³/s (*checked*):
 | Idukki | 155 | 236 | 77 | 151 Watch | 267 Extreme |
 | Kottayam | 32 | 79 | 15 | 21 | 46 High |
 
-The two history columns are stored in the scenario file, together with the script that calculated them. They are not fetched again on every run.
+The two history columns are stored in `scenarios/kerala-2018.json`. `scripts/record.py` calculated them, and also saved the recorded copies. They are not fetched again on every run.
 
 **The gap is real too.** Alappuzha is a sixth place on the list, on low ground beside the backwaters. The model sees almost no river there: its high level is under 6 m³/s. So the model cannot tell us whether the town will flood. The rule: below a high level of 10 m³/s, the tool reports "cannot be judged from this source", not "safe".
 
@@ -117,7 +118,8 @@ The clock stands at 25 April 2015, 12:11 UTC, six hours after the magnitude 7.8 
 
 - USGS lists 36 earthquakes of magnitude 4.5 or more within 300 km in those six hours: the main one and 35 others (*checked*).
 - The USGS impact file lists cities with shaking and population: Kathmandu 7.9, Patan 7.7, Kirtipur 7.7, Bhaktapur 7.5 (*checked*).
-- **The gap:** for Bhaktapur and other places, that file gives a population of 0. That means "no figure", not "nobody lives there". Such a place is ranked by its shaking alone and marked.
+- **Ranking:** the 14 places with a shaking of 6.5 or more, strongest first. Where it is equal, more people come first.
+- **The gap:** for Bhaktapur, Lamjung, Khudi and Zham, that file gives a population of 0. That means "no figure", not "nobody lives there". Such a place is ranked by its shaking alone and marked.
 
 This scenario stops after "where to look first". It has no crews, no plan and no second day. Its job is to show different tools and a different dashboard.
 
@@ -143,7 +145,8 @@ studio.py   web server; runs the agent; owns the conversation, tool log and toke
   └─ observer connection     (read)                  ← clicks and AI on the observer page
           ▼
 desk_server.py   MCP server over local HTTP; owns incidents, evidence, plans and panels
-  ├─ sources.py      Open-Meteo and USGS
+  ├─ sources.py      Open-Meteo and USGS: asks, checks every answer, falls back to recorded/
+  ├─ evidence.py     levels, people to move, gaps and substitutes
   ├─ stage.py        which tool packs are open, and why
   ├─ planning.py     capacity, checks and options (plain Python, no AI)
   ├─ store.py        incident files
@@ -196,7 +199,9 @@ What the user has typed is kept outside the slots, so that a refresh cannot dele
 
 Rules:
 
-- **Reading from a source never changes the file.** Only `rank_flood_places` and `rank_quake_areas` save a snapshot of the evidence, once. So several reads can run in parallel.
+- **Reading from a source never changes the file.** Only `rank_flood_places`, `rank_quake_areas` and `advance_clock` save the evidence they used. So several reads can run in parallel. Once evidence is saved for the current clock, every tool answers from it and it is not fetched again, so the numbers on the page and in the conversation are the same.
+- **An answer is used completely or not at all.** A missing or doubled day, an empty value, another unit, another place or an incomplete list makes it unusable. One question may take 10 seconds, everything included. Then the recorded copy goes through the same check, and the result carries a `warning`.
+- `find_substitute_evidence` gives the rain in the place and the level of the nearest judged place, or the shaking and the nearest place with a figure. Each says why it does not close the gap.
 - Every tool that changes the file takes `base_revision` and returns the new revision. If the file has changed since, nothing is saved.
 - `create_plan` takes all actions at once and checks the plan itself. The first plan is chosen automatically.
 - `assign_crew(plan, crew, place, shelter?)` covers adding, moving and freeing a crew, because a crew has only one task. Without a shelter, the nearest safe one with room is used.
@@ -375,7 +380,8 @@ The user sees a plain sentence for each failure, not the text for the model.
   "title": "Kerala floods",
   "goal": "Reach the places in danger first",
   "places": [{"id": "aluva", "level": "high", "percent": 106, "to_move": 400, "evidence": "flow:aluva:2018-08-14"}],
-  "gaps": [{"place": "alappuzha", "why": "river too small for the model", "report": null}],
+  "evidence": {"clock": "2018-08-14", "flow": {"source": "...", "unit": "...", "data": "live", "values": {"aluva": {"2018-08-14": 815.58}}}, "rain": {}},
+  "gaps": [{"place": "alappuzha", "why": "the river there is too small for the model", "report": null}],
   "plans": [{"id": "1", "name": "First response", "evidence_clock": "2018-08-14",
              "actions": [{"crew": "boat-1", "place": "aluva", "shelter": "aluva", "people": 400},
                          {"crew": "boat-2", "place": "chalakudy", "shelter": "thrissur", "people": 300}],
@@ -387,7 +393,7 @@ The user sees a plain sentence for each failure, not the text for the model.
 ```
 
 - **Writing is atomic**, with a file lock. A crash leaves the old file or the new one, never half of one.
-- **A damaged file** is reported by name and never overwritten. The other incidents still work.
+- **A damaged file**, also one that is valid JSON but not an incident, is reported by name and never overwritten. The other incidents still work.
 - **IDs** are made by the server. A path or a dot in an ID is refused.
 - **Text from outside** (source data, field reports) is data. It is shortened, shown as plain text, and never treated as an instruction to the AI.
 - After a restart, incidents are still there. The conversation starts fresh.
@@ -450,8 +456,13 @@ A last live run showed one more: the tool said "598 of 600" under `left_behind`,
 Left for later steps:
 
 - Step 3: if the AI stops before it opens the dashboard, the next request does not know the new incident.
+- Step 4: the page can show a new main area with the clock of the old one for a second, if the clock moves between two questions of the same poll.
 - Step 4: a click that is already on its way can overlap with a new request to the AI. The revision protects the file, so one of the two is refused.
 - Step 5: the observer page does not yet show the coordinator's incident, and the page is blank for a moment while the 5 MB renderer loads.
+
+**Step 1, built on 27 December 2026.** The evidence is real; crews, shelters and repairs are still canned until step 2. The table in section 2 comes out of the tools, by test (typed in by hand, from recorded copies) and live. The tests in `tests/test_evidence.py` also cover failing sources, the time rule, gaps, the incident file and damaged files.
+
+Two advisors reviewed it before the commit. Fixed because of them: the model's meaningless number for Alappuzha could be read before the ranking; a doubled day could replace a value; the 10 seconds were not a firm limit; ranking twice fetched twice; files with wrong types passed as good; and the simulated number of people stood under a real source.
 
 **If 0a fails:** use FastMCP's own approach, a browser MCP client behind a local proxy, with the versions it pins (`fastmcp/cli/apps_dev.py`).
 
@@ -483,6 +494,7 @@ Waiting time may be shortened in the video, and is marked when it is.
 - Roles by token over HTTP, directly and through `call_tool`; our error texts arrive unchanged; page tools can be called directly by every role.
 - Unlocking per connection fails over HTTP without a login.
 - The Prefab components, chart types and actions named here exist in 0.22.0.
+- Rain per UTC day: the daily values equal the sums of the 24 hourly values, for all six places on 14 and 15 August.
 - Our own page can host Prefab, parts update without losing input, and Gemini fills the free-form `arguments` of `call_tool` (step 0, section 12).
 
 **Not proven**
@@ -490,7 +502,6 @@ Waiting time may be shortened in the video, and is marked when it is.
 | Open question | Settled in |
 |---|---|
 | The main prompt stays within 15 calls with the real tools | Step 3 |
-| Rainfall per UTC day (only checked per day in Indian time) | Step 1 |
 | Search saves tokens in this app | Step 7 |
 
 **Known limits**
@@ -498,6 +509,8 @@ Waiting time may be shortened in the video, and is marked when it is.
 - River flow comes from a model with cells of about 5 km. It is not a gauge reading.
 - "High" is our own definition, not an official warning level.
 - The two scenarios are prepared. Another place needs a new scenario file.
+- The high levels were calculated once. If Open-Meteo recalculates its model, `scripts/record.py` has to run again.
+- The studio listens only on this computer, but any program or person using this computer can open the coordinator page. The AI cannot: it has no tool that opens web pages.
 
 ## 15. Decisions, confirmed on 27 December 2026
 

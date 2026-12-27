@@ -6,6 +6,7 @@ Run it:  uv run python tests/scripted.py --port 8981
 import argparse
 import asyncio
 import json
+import os
 import sys
 import tempfile
 from pathlib import Path
@@ -14,6 +15,7 @@ from types import SimpleNamespace
 from google.genai import types
 
 sys.path.insert(0, str(Path(__file__).parent.parent))
+os.environ["DESK_SOURCES"] = "recorded"
 import studio
 
 

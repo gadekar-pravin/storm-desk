@@ -16,6 +16,7 @@ from fastmcp import Client
 
 ROOT = Path(__file__).parent.parent
 sys.path.insert(0, str(ROOT))
+os.environ["DESK_SOURCES"] = "recorded"  # no test uses the internet; the server of the page tests inherits this
 
 
 @pytest.fixture(scope="session")
@@ -30,7 +31,13 @@ def server(tmp_path_factory):
         [sys.executable, str(ROOT / "desk_server.py"), "--port", str(port)],
         stdout=log,
         stderr=log,
-        env={"PATH": os.environ["PATH"], "DESK_TOKENS": json.dumps(tokens), "DESK_DATA": str(data), "FASTMCP_ENV_FILE": os.devnull},
+        env={
+            "PATH": os.environ["PATH"],
+            "DESK_SOURCES": "recorded",
+            "DESK_TOKENS": json.dumps(tokens),
+            "DESK_DATA": str(data),
+            "FASTMCP_ENV_FILE": os.devnull,
+        },
     )
     for _ in range(100):
         if process.poll() is not None:

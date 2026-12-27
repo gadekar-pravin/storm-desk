@@ -1,6 +1,6 @@
 """The Storm Desk MCP server. Every call, by either route, passes one guard: role, then pack, then revision.
 
-Step 0: all tools have their final names and inputs, but answer from stub.py.
+The evidence is real (sources.py, evidence.py). Crews, shelters and repairs still come from stub.py until step 2.
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ from fastmcp.tools.base import Tool, ToolResult
 from pydantic import BaseModel, ConfigDict, Field
 from pydantic import ValidationError as BadInput
 
+import evidence
 import panels as show
 import stage
 import store
@@ -264,37 +265,47 @@ def known_place(incident: dict, place: str) -> None:
 @tool()
 def list_incidents() -> dict:
     """List the saved incidents, with title, clock and revision."""
-    return {"incidents": [{k: i[k] for k in ("id", "title", "hazard", "clock", "revision")} for i in store.every()]}
+    good, damaged = store.every()
+    out = {"incidents": [{k: i[k] for k in ("id", "title", "hazard", "clock", "revision")} for i in good]}
+    return out | (
+        {"damaged_files": damaged, "note": "These files cannot be read and were left as they are. Tell the user."} if damaged else {}
+    )
 
 
 @tool("write", place="Kerala", date="2018-08-14", goal="Reach the places in danger first")
 def create_incident(
     place: Annotated[str, Field(max_length=80)],
     date: Annotated[str, Field(description="The day, as YYYY-MM-DD", pattern=r"^\d{4}-\d{2}-\d{2}$")],
-    goal: Annotated[str, Field(description="What the response should achieve, in one sentence", max_length=200)],
+    goal: Annotated[str, Field(description="What the response should achieve, in one sentence", pattern=r"\S", max_length=200)],
 ) -> dict:
     """Create, open or start a new incident for a disaster, such as a flood or an earthquake, at a place on a date. Creates the incident file."""
     match = next(
-        ((k, s) for k, s in stub.SCENARIOS.items() if s["date"] == date and any(w in place.casefold() for w in s["words"].split())), None
+        ((k, s) for k, s in evidence.SCENARIOS.items() if s["date"] == date and any(w in place.casefold() for w in s["words"])), None
     )
     if not match:
         raise ToolError(
-            f"NO_SCENARIO: There is no exercise for {place}, {date}. Nothing was created. Available: {'; '.join(s['says'] for s in stub.SCENARIOS.values())}. Ask the user which one they want."
+            f"NO_SCENARIO: There is no exercise for {place}, {date}. Nothing was created. Available: {'; '.join(s['says'] for s in evidence.SCENARIOS.values())}. Ask the user which one they want."
         )
     key, s = match
     incident = store.create(
-        s["slug"], {"hazard": s["hazard"], "scenario": key, "clock": s["date"], "title": s["title"], "goal": goal}, who()[0]
+        s["slug"], {"hazard": s["hazard"], "scenario": key, "clock": s["clock"], "title": s["title"], "goal": goal}, who()[0]
     )
-    return short(incident) | {"hazard": s["hazard"], "clock": s["date"], "next": "Search for tools for this hazard, with this incident_id."}
+    return short(incident) | {
+        "hazard": s["hazard"],
+        "clock": s["clock"],
+        "next": "Search for tools for this hazard, with this incident_id.",
+    }
 
 
 @tool(incident_id=AN_ID)
 def read_incident(incident_id: Id) -> dict:
     """Read the current state of one incident: clock, places, gaps, plans, conflicts, waiting request and which packs are open or closed.
-    A request or release with up_to_date false no longer counts: something changed after it."""
+    The evidence itself comes from the evidence tools and get_detail. A request or release with up_to_date false no longer counts: something changed after it."""
     incident = store.load(incident_id)
+    saved = incident["evidence"] or {}
     return {k: v for k, v in standing(incident).items() if k != "history"} | {
-        "packs": {p: ("open: " if o else "closed: ") + why for p, (o, why) in stage.packs(incident).items()}
+        "evidence": {kind: evidence.told(seen) for kind, seen in saved.items() if kind != "clock"},
+        "packs": {p: ("open: " if o else "closed: ") + why for p, (o, why) in stage.packs(incident).items()},
     }
 
 
@@ -307,8 +318,11 @@ def update_incident(
     goal: Annotated[str | None, Field(max_length=200)] = None,
 ) -> dict:
     """Update or rename an incident: change its title or its goal."""
-    with store.change(incident_id, base_revision, who()[0], "updated the title or goal") as i:
-        i |= {k: v for k, v in (("title", title), ("goal", goal)) if v}
+    new = {k: v.strip() for k, v in (("title", title), ("goal", goal)) if v and v.strip()}
+    if not new:
+        raise ToolError("NOTHING_TO_CHANGE: Neither a title nor a goal was given. Nothing was changed. Give one of them, or both.")
+    with store.change(incident_id, base_revision, who()[0], f"changed the {' and the '.join(new)}") as i:
+        i |= new
     return short(i)
 
 
@@ -316,18 +330,25 @@ def update_incident(
 def get_detail(
     incident_id: Id, ref: Annotated[str, Field(description="A reference from another result, such as flow:aluva:2018-08-14", max_length=80)]
 ) -> dict:
-    """Get the detail rows behind an evidence reference, such as the daily flow values of one place."""
-    clock, parts = store.load(incident_id)["clock"], ref.split(":")
-    if len(parts) != 3 or parts[0] != "flow" or parts[1] not in stub.HIGH:
+    """Get the detail rows behind an evidence reference, such as the daily flow values of one place, or every earthquake."""
+    i = store.load(incident_id)
+    kind, _, rest = ref.partition(":")
+    place, _, day = rest.partition(":")
+    flood, rows = i["hazard"] == "flood", None
+    if flood and kind in ("flow", "rain"):
+        seen = evidence.look(i, kind)
+        by_day = seen["values"].get(place, {})
+        rows = [{"day": d, kind: v} for d, v in by_day.items() if d <= day] if day in by_day else None
+        if kind == "flow" and any(p["id"] == place and not evidence.judged(p) for p in evidence.SCENARIOS[i["scenario"]]["places"]):
+            rows = None  # the model has numbers for it, but they mean nothing
+    elif not flood and ref in ("quakes", "cities"):
+        seen = evidence.look(i, {"quakes": "quakes", "cities": "impact"}[ref])
+        rows = [seen["main"], *seen["others"]] if ref == "quakes" else [named(c) for c in seen["cities"]]
+    if rows is None:
         raise ToolError(
-            "NO_DETAIL: This reference is not known. Nothing was changed. Use a reference from the 'evidence' field of a ranked place."
+            f"NO_DETAIL: {ref!r} is not a reference of this incident at its clock. Nothing was changed. Use a 'ref' or 'evidence' value from an evidence tool or from a ranked place."
         )
-    return {
-        "ref": ref,
-        "unit": "m3/s",
-        "source": "Open-Meteo river model",
-        "rows": [{"day": d, "flow": v[parts[1]]} for d, v in stub.FLOW.items() if d <= clock],
-    }
+    return evidence.told(seen) | {"ref": ref, "rows": rows}
 
 
 @tool(incident_id=AN_ID)
@@ -345,39 +366,34 @@ def delete_incident(incident_id: Id, base_revision: Revision, reason: Annotated[
 
 
 # Flood evidence
-def no_value(place: str) -> dict:
-    return {
-        "place": place,
-        "judged": False,
-        "why": "cannot be judged from this source: the river is too small for the model. This does not mean that the place is safe.",
-    }
+def for_places(i: dict, kind: str, more) -> dict:
+    seen, clock = evidence.look(i, kind), i["clock"]
+    rows = [
+        {"place": p["id"], **more(p, seen["values"][p["id"]][clock], f"{kind}:{p['id']}:{clock}")}
+        for p in evidence.SCENARIOS[i["scenario"]]["places"]
+    ]
+    return evidence.told(seen) | {"day": clock, "places": rows}
 
 
 @tool(incident_id=AN_ID)
 def get_river_flow(incident_id: Id) -> dict:
     """Get the river flow (discharge) of every flood place on the incident's day, compared with its high level."""
-    clock = store.load(incident_id)["clock"]
-    return {
-        "day": clock,
-        "unit": "m3/s",
-        "source": "Open-Meteo river model, not a gauge",
-        "copy": "recorded",
-        "places": [{"place": p, "flow": v, "high_level": stub.HIGH[p], "ref": f"flow:{p}:{clock}"} for p, v in stub.FLOW[clock].items()]
-        + [no_value("alappuzha")],
-    }
+
+    def row(p: dict, flow: float, ref: str) -> dict:
+        if not evidence.judged(p):
+            return {
+                "judged": False,
+                "why": "Cannot be judged from this source: the river is too small for the model. This does not mean that the place is safe.",
+            }
+        return {"flow": round(flow), "high_level": round(p["high"]), "highest_day_1998_to_2017": round(p["record"]), "ref": ref}
+
+    return for_places(store.load(incident_id), "flow", row)
 
 
 @tool(incident_id=AN_ID)
 def get_rainfall(incident_id: Id) -> dict:
     """Get the rainfall (rain in mm) at every flood place on the incident's day."""
-    clock = store.load(incident_id)["clock"]
-    return {
-        "day": clock,
-        "unit": "mm per UTC day",
-        "source": "Open-Meteo archive",
-        "copy": "recorded",
-        "places": [{"place": p, "rain": v} for p, v in stub.RAIN[clock].items()],
-    }
+    return for_places(store.load(incident_id), "rain", lambda p, rain, ref: {"rain": rain, "ref": ref})
 
 
 def with_reports(gaps: list[dict], before: list[dict]) -> list[dict]:
@@ -386,60 +402,114 @@ def with_reports(gaps: list[dict], before: list[dict]) -> list[dict]:
     return [g | {"report": said.get(g["place"])} for g in gaps]
 
 
-def judge(i: dict) -> None:
-    """Levels, gaps and every plan again, for the day on the incident's clock."""
-    i["places"], gaps = stub.judge(i["clock"])
+def judge(i: dict, seen: dict) -> None:
+    """Save the evidence with everything that follows from it: levels, gaps, and every plan checked again."""
+    i["evidence"] = seen
+    i["places"], gaps = evidence.flood_places(i["scenario"], seen) if i["hazard"] == "flood" else evidence.quake_places(seen)
     i["gaps"] = with_reports(gaps, i["gaps"])
     i["plans"] = [stub.check(p, i) for p in i["plans"]]
+
+
+def gathered(incident_id: str) -> dict:
+    """The evidence for the current clock: as saved, or asked for before the file is locked. If the incident changes meanwhile,
+    the revision stops the caller."""
+    i = store.load(incident_id)
+    if i["evidence"] and i["evidence"]["clock"] == i["clock"]:
+        return i["evidence"]
+    return evidence.gather(i["scenario"], i["clock"])
 
 
 @tool("write", incident_id=AN_ID, base_revision=1)
 def rank_flood_places(incident_id: Id, base_revision: Revision) -> dict:
     """Rank the flood places by danger: judge which places are at risk, save the levels and the number of people to move, and name evidence gaps."""
+    seen = gathered(incident_id)
     with store.change(incident_id, base_revision, who()[0], "ranked the flood places") as i:
-        judge(i)
-    return short(i) | {"places": i["places"], "gaps": i["gaps"], "next": "Planning is open. Search for it."}
+        judge(i, seen)
+    return (
+        short(i)
+        | evidence.told(seen["flow"])
+        | {
+            "places": i["places"],
+            "gaps": i["gaps"],
+            "meaning": "High: a flow exceeded on only 1% of the days from 1998 to 2017. This is our own definition, not an official warning level. to_move is simulated for this exercise.",
+            "next": "Planning is open. Search for it.",
+        }
+    )
 
 
 # Earthquake evidence
+def named(c: dict) -> dict:
+    return {"city": c["id"], "shaking": c["shaking"], "people": c["people"] or "no figure (this does not mean zero)"}
+
+
 @tool(incident_id="nepal-quake-3f9a1c20")
 def get_quake_facts(incident_id: Id) -> dict:
     """Get the facts of the main earthquake: magnitude, depth, time and strongest shaking."""
-    return {"magnitude": 7.8, "depth_km": 8, "time": "2015-04-25T06:11:25Z", "strongest_shaking": 9, "source": "USGS"}
+    i = store.load(incident_id)
+    quakes, impact = evidence.look(i, "quakes"), evidence.look(i, "impact")
+    main = {k: v for k, v in quakes["main"].items() if k != "id"}
+    return {
+        "main_earthquake": evidence.told(quakes) | main,
+        "shaking": evidence.told(impact)
+        | {
+            "strongest": impact["strongest_shaking"],
+            "people_by_shaking": impact["people_by_shaking"],
+            "left_out": "Shaking weaker than 6, because it reaches beyond the edge of the map.",
+        },
+    }
 
 
 @tool(incident_id="nepal-quake-3f9a1c20")
 def get_shaking_by_city(incident_id: Id) -> dict:
     """Get the earthquake shaking (intensity) and exposed population for each city."""
-    return {
-        "source": "USGS impact file, version 9 of July 2015",
-        "cities": [{"city": c, "shaking": s, "people": p if p else "no figure (not zero)"} for c, s, p in stub.CITIES],
-    }
+    seen = evidence.look(store.load(incident_id), "impact")
+    return evidence.told(seen) | {"listed": len(seen["cities"]), "strongest": [named(c) for c in seen["cities"][:8]], "ref": "cities"}
 
 
 @tool(incident_id="nepal-quake-3f9a1c20")
 def list_aftershocks(incident_id: Id) -> dict:
     """List the aftershocks: further earthquakes after the main one, up to the incident's clock."""
-    return {"count": 35, "least_magnitude": 4.5, "strongest": 6.6, "hours": 6, "source": "USGS"}
+    i = store.load(incident_id)
+    seen = evidence.look(i, "quakes")
+    strongest = sorted(seen["others"], key=lambda q: -q["magnitude"])[:5]
+    return evidence.told(seen) | {
+        "until": i["clock"],
+        "least_magnitude": evidence.SCENARIOS[i["scenario"]]["around"]["minmagnitude"],
+        "count": len(seen["others"]),
+        "strongest": [{k: q[k] for k in ("time", "magnitude", "where")} for q in strongest],
+        "ref": "quakes",
+    }
 
 
 @tool("write", incident_id="nepal-quake-3f9a1c20", base_revision=1)
 def rank_quake_areas(incident_id: Id, base_revision: Revision) -> dict:
     """Rank the earthquake areas: decide where to look first by shaking and population, save the ranking, and name evidence gaps."""
+    seen = gathered(incident_id)
     with store.change(incident_id, base_revision, who()[0], "ranked the earthquake areas") as i:
-        i["places"] = [
-            {"id": c, "level": "severe" if s >= 7.5 else "very strong", "shaking": s, "people": p, "evidence": f"shaking:{c}"}
-            for c, s, p in stub.CITIES
-        ]
-        i["gaps"] = with_reports([{"place": "bhaktapur", "why": "USGS gives no population figure"}], i["gaps"])
-    return short(i) | {"places": i["places"], "gaps": i["gaps"]}
+        judge(i, seen)
+    return short(i) | evidence.told(seen["impact"]) | {"places": i["places"], "gaps": i["gaps"]}
 
 
 # Evidence gap
+def gap_of(i: dict, place: str) -> dict:
+    for g in i["gaps"]:
+        if g["place"] == place:
+            return g
+    raise ToolError(
+        f"NO_GAP: {place!r} has no gap in its evidence. Nothing was saved. Places with a gap: {', '.join(g['place'] for g in i['gaps'])}."
+    )
+
+
 @tool(incident_id=AN_ID, place="alappuzha")
 def find_substitute_evidence(incident_id: Id, place: Annotated[str, Field(max_length=40)]) -> dict:
     """Find substitute evidence for a gap: other sources for a place that cannot be judged or has missing data."""
-    return {"place": place, "substitutes": [], "note": "No other source judges this place. Ask the user for a report from the field."}
+    i = store.load(incident_id)
+    gap_of(i, place)
+    return {
+        "place": place,
+        "substitutes": evidence.substitutes(i, place),
+        "note": "None of this closes the gap. Say what is known nearby, and ask the user for a report from the field.",
+    }
 
 
 @tool("write", incident_id=AN_ID, base_revision=3, place="alappuzha", report="Water in the streets near the canal")
@@ -451,12 +521,7 @@ def record_field_report(
 ) -> dict:
     """Record a field report that the user gave for a gap, a place that cannot be judged. Never invent one."""
     with store.change(incident_id, base_revision, who()[0], f"recorded a field report for {place}") as i:
-        gap = next((g for g in i["gaps"] if g["place"] == place), None)
-        if gap is None:
-            raise ToolError(
-                f"NO_GAP: {place!r} has no gap in its evidence. Nothing was saved. Places with a gap: {', '.join(g['place'] for g in i['gaps'])}."
-            )
-        gap["report"] = {"text": report, "by": who()[0]}
+        gap_of(i, place)["report"] = {"text": report, "by": who()[0], "clock": i["clock"]}
     return short(i)
 
 
@@ -556,7 +621,7 @@ def check_plan(incident_id: Id, plan: str) -> dict:
 def suggest_repairs(incident_id: Id) -> dict:
     """Suggest repair options for a broken plan: ways to fix its conflicts and shortfalls, with who would be left behind."""
     i = store.load(incident_id)
-    if i["clock"] != stub.LAST_DAY:
+    if evidence.SCENARIOS[i["scenario"]]["next_clock"] != i["clock"]:
         return {"options": [], "note": "Use assign_crew to send a free crew to the place with the shortfall."}
     need = {p["id"]: p["to_move"] for p in i["places"]}
     out = []
@@ -688,11 +753,14 @@ def show_panel(incident_id: Id, kind: Literal["place"], item: Annotated[str, Fie
 @tool("decide", page=True, incident_id=AN_ID, base_revision=4)
 def advance_clock(incident_id: Id, base_revision: Revision) -> dict:
     """Move the exercise to the next day."""
+    now = store.load(incident_id)
+    later = evidence.SCENARIOS[now["scenario"]]["next_clock"]
+    if later in (None, now["clock"]):
+        raise ToolError(f"END_OF_EXERCISE: This exercise ends on {now['clock']}. The clock did not move. Work with the current evidence.")
+    seen = evidence.gather(now["scenario"], later)
     with store.change(incident_id, base_revision, who()[0], "moved the clock to the next day") as i:
-        if i["hazard"] != "flood" or i["clock"] >= stub.LAST_DAY:
-            raise ToolError(f"END_OF_EXERCISE: This exercise ends on {i['clock']}. The clock did not move. Work with the current evidence.")
-        i["clock"] = stub.LAST_DAY
-        judge(i)
+        i["clock"] = later
+        judge(i, seen)
     return short(i)
 
 

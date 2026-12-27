@@ -192,7 +192,7 @@ def free_port() -> int:
 async def desk_server(data: Path):
     """Start the MCP server and connect once for each role. It gets only what it needs, so never the Gemini key."""
     port, tokens = free_port(), {r: secrets.token_urlsafe(32) for r in ROLES}
-    env = {k: os.environ[k] for k in ("PATH", "HOME", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "LANG") if k in os.environ}
+    env = {k: os.environ[k] for k in ("PATH", "HOME", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "LANG", "DESK_SOURCES") if k in os.environ}
     process = await asyncio.create_subprocess_exec(
         sys.executable,
         str(HERE / "desk_server.py"),

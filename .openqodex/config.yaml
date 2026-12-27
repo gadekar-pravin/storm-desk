@@ -16,7 +16,7 @@ review:
   pr_comment: off
   paths:
     # host.js is built from host/src/host.js; logs are records of runs.
-    exclude: [static/host.js, logs/**]
+    exclude: [static/host.js, logs/**, recorded/**]
 
 # # The oldest openqodex that may read this file, such as 0.9.0; an older one stops with exit 2 and names the version it needs.
 # min_version: null
