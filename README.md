@@ -22,7 +22,9 @@ Open the address it prints, and ask:
 
 Then press **Next day**. The plan breaks, and the page offers ways to repair it. Select one to see who would be left behind, ask the duty officer to explain the trade-off, use it, submit it, and approve it.
 
-Your incidents are kept in `data/incidents/`; **All incidents** opens an earlier one. Without the page: `uv run python live.py "Kerala, 14 August 2018: ..."`. `GEMINI_MODEL` changes the model. `DESK_SOURCES=recorded` works without the internet, except for Gemini. The key is read from the environment and never saved.
+Your incidents are kept in `data/incidents/`; **All incidents** opens an earlier one. For a different disaster, with different tools and another dashboard, press **All incidents** and try the earthquake.
+
+Without the page: `uv run python live.py "Kerala, 14 August 2018: ..."`. `GEMINI_MODEL` changes the model. `DESK_SOURCES=recorded` works without the internet, except for Gemini. The key is read from the environment and never saved.
 
 ## What one prompt does
 
@@ -65,7 +67,7 @@ HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and th
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in `logs/step-5/tests.txt`. The complete runs with Gemini are in `logs/step-3/` and `logs/step-4/`: every model call, tool call and answer.
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in `logs/step-6/tests.txt`. The complete runs with Gemini are in `logs/step-3/`, `logs/step-4/` and `logs/step-6/`: every model call, tool call and answer.
 
 ## Files
 
@@ -82,4 +84,4 @@ The tests run without an LLM and without the internet, over real HTTP with real 
 
 ## Not done yet
 
-The earthquake exercise has its tools and a plain table; its own dashboard follows. River flow comes from a model with cells of about 5 km, not from gauges, and "high" is our own definition.
+The comparison of tokens with and without the tool search follows. River flow comes from a model with cells of about 5 km, not from gauges, and "high" is our own definition.

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+from datetime import datetime
 
 from prefab_ui.actions import SetInterval, SetState, ShowToast
 from prefab_ui.actions.mcp import CallTool, SendMessage, UpdateContext
@@ -50,7 +51,7 @@ from prefab_ui.components import (
     Tree,
 )
 from prefab_ui.components.base import defer
-from prefab_ui.components.charts import BarChart, ChartSeries, LineChart, Sparkline
+from prefab_ui.components.charts import BarChart, ChartSeries, LineChart, ScatterChart, Sparkline
 from prefab_ui.components.control_flow import Else, ForEach, If
 from prefab_ui.rx import auto_name_namespace
 
@@ -84,9 +85,9 @@ def name(place: str) -> str:
     return place.replace("-", " ").title()
 
 
-def say(text: str) -> str:
+def say(text: str, *more: str) -> str:
     """A sentence from the checks for people: names instead of ids, and a capital letter."""
-    ids = {x["id"] for s in evidence.SCENARIOS.values() for kind in ("places", "crews") for x in s.get(kind, [])}
+    ids = {x["id"] for s in evidence.SCENARIOS.values() for kind in ("places", "crews") for x in s.get(kind, [])} | {*more}
     text = re.sub(r"[a-z][a-z0-9-]+", lambda m: name(m[0]) if m[0] in ids else m[0], text)
     return text[:1].upper() + text[1:]
 
@@ -403,9 +404,12 @@ def reported(g: dict) -> str:
 def numbers(i: dict, _: bool) -> None:
     with Row(gap=6):
         if i["hazard"] == "earthquake":
-            Metric(label="Strongest shaking", value=str(i["places"][0]["shaking"]))
-            Metric(label="Places with strong shaking", value=str(len(i["places"])))
-            Metric(label="Without a population figure", value=str(len(i["gaps"])))
+            quakes, impact = i["evidence"]["quakes"], i["evidence"]["impact"]
+            Metric(label="Magnitude", value=str(quakes["main"]["magnitude"]))
+            Metric(label="Strongest shaking, of 10", value=f"{impact['strongest_shaking']:g}")
+            Metric(label="Further earthquakes, 4.5 or more", value=str(len(quakes["others"])))
+            strong = sum(x["people"] for x in impact["people_by_shaking"] if x["shaking"] >= 7)
+            Metric(label="People in shaking 7 or more (estimate)", value=f"{strong / 1e6:.1f} million")
             return
         p = stage.chosen(i)
         Metric(label="Places High or worse", value=str(sum(x["level"] in ("high", "extreme") for x in i["places"])))
@@ -423,7 +427,7 @@ def achieved(i: dict, actions: list[dict]) -> None:
 
 def chart(i: dict, _: bool) -> None:
     if i["hazard"] == "earthquake":
-        return  # its chart comes with the earthquake dashboard, step 6
+        return quake_charts(i)
     shown = [p for p in evidence.SCENARIOS[i["scenario"]]["places"] if evidence.judged(p)]
     flows = i["evidence"]["flow"]["values"]
     rows = [
@@ -468,6 +472,55 @@ def what_if(i: dict) -> None:
             + (" Extreme stays, because it has its own limit." if any(p["level"] == "extreme" for p in i["places"]) else "")
         )
         Button("Back to 100%", variant="outline", size="sm", on_click=SetState("limit", 100))
+
+
+SHAKING = {6: "strong", 7: "very strong", 8: "severe", 9: "violent", 10: "extreme"}
+
+
+def quake_charts(i: dict) -> None:
+    quakes, exposed = i["evidence"]["quakes"], [x for x in i["evidence"]["impact"]["people_by_shaking"] if x["people"]]
+    start = datetime.fromisoformat(quakes["main"]["time"])
+
+    def hours(q: dict) -> float:
+        return round((datetime.fromisoformat(q["time"]) - start).total_seconds() / 3600, 2)
+
+    late = max(quakes["others"], key=lambda q: q["magnitude"], default=None)
+    with Card():
+        with CardHeader():
+            CardTitle("Earthquakes since the main one")
+            Muted("Each dot is one earthquake of magnitude 4.5 or more: hours after the main one, and magnitude.")
+        with CardContent(), Column(gap=3):
+            ScatterChart(
+                aria_label="Earthquakes by hours after the main one and by magnitude",
+                data=[{"hours": hours(q), "magnitude": q["magnitude"]} for q in (quakes["main"], *quakes["others"])],
+                x_axis="hours",
+                y_axis="magnitude",
+                series=[ChartSeries(data_key="magnitude", label="Earthquake", color=COLOURS[0])],
+                height=220,
+                show_legend=False,
+                animate=False,
+            )
+            if late:
+                Text(f"The strongest further one: magnitude {late['magnitude']} at {late['time'][11:16]} UTC, {late['where']}.")
+    with Card():
+        with CardHeader():
+            CardTitle("People by strength of shaking")
+            Muted("In millions, estimated by USGS. Weaker shaking reached beyond its map and is left out.")
+        with CardContent(), Column(gap=3):
+            BarChart(
+                aria_label="Millions of people for each strength of shaking",
+                data=[
+                    {"shaking": f"{x['shaking']}, {SHAKING.get(x['shaking'], '')}", "people": round(x["people"] / 1e6, 2)} for x in exposed
+                ],
+                x_axis="shaking",
+                height=180,
+                series=[ChartSeries(data_key="people", label="Million people", color=COLOURS[0])],
+                show_legend=False,
+                show_y_axis=True,
+                animate=False,
+            )
+            if exposed:
+                Text(f"Shaking {exposed[-1]['shaking']}, the strongest with people: {exposed[-1]['people']:,} people.")
 
 
 def places(i: dict, _: bool) -> None:
@@ -525,7 +578,14 @@ def places(i: dict, _: bool) -> None:
                 what_if(i)
             DataTable(
                 columns=[
-                    DataTableColumn(key=k, header=h, sortable=k in numeric, align="right" if k in numeric else "left") for k, h in heads
+                    DataTableColumn(
+                        key=k,
+                        header=h,
+                        sortable=k in numeric,
+                        align="right" if k in numeric else "left",
+                        format="number" if k == "people" else None,
+                    )
+                    for k, h in heads
                 ],
                 rows=rows,
             )
@@ -775,7 +835,24 @@ def compare(i: dict, coordinator: bool) -> None:
                                 )
 
 
+def quake_gaps(i: dict) -> None:
+    """These places are judged by their shaking. Only the number of people is missing."""
+    if not i["gaps"]:
+        return
+    with Alert():
+        AlertTitle(f"No population figure for {len(i['gaps'])} place{'s' * (len(i['gaps']) > 1)}")
+        AlertDescription(
+            "They are ranked by their shaking alone. A missing figure does not mean that nobody lives there. "
+            + " ".join(f"{name(g['place'])}: {reported(g)}" for g in i["gaps"] if g["report"])
+        )
+        with Row(gap=2):
+            for g in i["gaps"]:
+                Button(name(g["place"]), variant="outline", size="sm", on_click=open_place(i["id"], g["place"]))
+
+
 def gaps(i: dict, _: bool) -> None:
+    if i["hazard"] == "earthquake":
+        return quake_gaps(i)
     for g in i["gaps"]:
         with Alert():
             AlertTitle(f"{name(g['place'])} cannot be judged")
@@ -792,6 +869,8 @@ def sources(i: dict) -> None:
             Muted(f"Real: {seen['source']} ({copy})." + (f" {seen['warning']}" if "warning" in seen else ""))
     if i["hazard"] == "flood":
         Muted("Simulated: crews, shelters, and the number of people to move. The high level is our own definition: exceeded on 1% of days.")
+    else:
+        Muted("Nothing here is simulated. This exercise ends at where to look first: it has no crews and no plan.")
 
 
 def open_place(incident_id: str, place: str) -> list:
@@ -828,7 +907,7 @@ def place(incident: dict, item: str, coordinator: bool) -> PrefabApp:
                 elif i["hazard"] == "flood":
                     river(i, p, item)
                 else:
-                    Text(f"Shaking {p['shaking']}. People: {'no figure' if p['people'] is None else format(p['people'], ',')}.")
+                    city(i, p)
                 if gap:
                     unknown(i, gap, coordinator)
                 with Row(gap=2):
@@ -845,6 +924,15 @@ def place(incident: dict, item: str, coordinator: bool) -> PrefabApp:
                         on_click=[SetState("item", ""), SetState("detail", None), UpdateContext(content="")],
                     )
     return app
+
+
+def city(i: dict, p: dict) -> None:
+    with Row(gap=6):
+        Metric(label="Shaking, of 10", value=str(p["shaking"]))
+        Metric(label="People", value="no figure" if p["people"] is None else f"{p['people']:,}")
+    at = next(n for n, x in enumerate(i["places"], 1) if x["id"] == p["id"])
+    Text(f"Number {at} of {len(i['places'])} in the order to look. The strongest shaking comes first, then more people.")
+    Muted("This says how strong the ground shook, not what was destroyed.")
 
 
 def river(i: dict, p: dict | None, item: str) -> None:
@@ -887,9 +975,16 @@ def river(i: dict, p: dict | None, item: str) -> None:
 
 
 def unknown(i: dict, gap: dict, coordinator: bool) -> None:
-    Text(f"This place cannot be judged: {gap['why']}. That does not mean that it is safe.")
+    if i["hazard"] == "flood":
+        Text(f"This place cannot be judged: {gap['why']}. That does not mean that it is safe.")
+    else:
+        Text(f"{gap['why'][0].upper()}{gap['why'][1:]}. That does not mean that nobody lives there.")
     near = evidence.substitutes(i, gap["place"])[1]
-    Muted(say(near["what"]) + (f", is {near['level'].title()}" if "level" in near else "") + f". {near['limit']}")
+    Muted(
+        say(near["what"], *(p["id"] for p in i["places"]))
+        + (f", is {near['level'].title()}" if "level" in near else "")
+        + f". {near['limit']}"
+    )
     if gap["report"]:
         Text(reported(gap))
     if coordinator:

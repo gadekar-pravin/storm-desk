@@ -13,6 +13,7 @@ from starlette.testclient import TestClient
 
 import desk_server
 import panels
+import stage
 import studio
 
 
@@ -453,6 +454,34 @@ def test_the_plain_sentences_belong_to_real_codes_and_name_no_tool():
 def test_without_a_key_the_page_says_so_before_anyone_writes(tmp_path):
     with TestClient(studio.create_app(tmp_path / "incidents", tmp_path / "logs"), base_url="http://127.0.0.1") as web:
         assert poll(web)["desk"]["ai"] is False and poll(web)["desk"]["saved"] == []
+
+
+def test_the_earthquake_has_its_own_dashboard_and_no_flood_tool(desk):
+    quake = desk("agent", "create_incident", place="Kathmandu", date="2015-04-25", goal="Look first where it is worst")[1]["incident_id"]
+    assert desk("agent", "rank_quake_areas", incident_id=quake, base_revision=1)[0]
+    view = shown(desk, "coordinator", quake, "numbers", "places", "chart", "plan", "repair")
+    numbers = {m["label"]: m["value"] for m in every(view, "Metric")}
+    assert numbers == {
+        "Magnitude": "7.8",
+        "Strongest shaking, of 10": "9",
+        "Further earthquakes, 4.5 or more": "35",
+        "People in shaking 7 or more (estimate)": "6.5 million",
+    }
+    dots, table = every(view, "ScatterChart")[0]["data"], every(view, "DataTable")[0]["rows"]
+    assert len(dots) == 36 and dots[0] == {"hours": 0, "magnitude": 7.8} and max(d["hours"] for d in dots) <= 6
+    assert [r["people"] for r in table[:4]] == [1442271, 183310, 44632, "no figure"]
+    text = str(view)
+    assert "Nothing here is simulated" in text and "does not mean that nobody lives there" in text
+    for wrong in ("cannot be judged", "not mean that it is safe", "Boat", "Next day", "Submit", "river"):
+        assert wrong not in text
+    detail = str(desk("coordinator", "show_panel", incident_id=quake, kind="place", item="bhaktapur")[1]["view"])
+    assert "Number 4 of 14" in detail and "Kankrabari Dovan, 6 km away" in detail and "nobody lives there" in detail
+    incident = desk("coordinator", "poll_desk", incident_id=quake)[1]["incident"]
+    assert "Evidence gap, open: a place has no population figure" in str(studio.tree(incident, set(), set()))
+    flood_tools = {t for pack in ("Flood evidence", "Planning", "Repair", "Compare", "Release") for t in stage.PACKS[pack]}
+    for query in ("river flow", "flood places", "rain", "boats and crews", "create a plan", "repair the plan", "submit"):
+        found = desk("agent", "search_tools", query=query, incident_id=quake)[1]
+        assert not flood_tools & {t["name"] for t in found["open_now"]}
 
 
 class Server:

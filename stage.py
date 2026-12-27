@@ -37,7 +37,11 @@ def packs(incident: dict | None) -> dict[str, tuple[bool, str]]:
         "Incident": (True, "an incident is open"),
         "Flood evidence": pack(flood, "the hazard is a flood", f"the hazard is {hazard}"),
         "Earthquake evidence": pack(not flood, "the hazard is an earthquake", f"the hazard is {hazard}"),
-        "Evidence gap": pack(bool(incident["gaps"]), "a place cannot be judged", "no gap in the evidence is known"),
+        "Evidence gap": pack(
+            bool(incident["gaps"]),
+            "a place cannot be judged" if flood else "a place has no population figure",
+            "no gap in the evidence is known",
+        ),
         "Planning": pack(
             flood and bool(incident["places"]),
             "the flood places are ranked",

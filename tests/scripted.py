@@ -20,7 +20,7 @@ import studio
 
 
 class Scripted:
-    """The first request opens the Kerala incident. "later" frees a boat after a few seconds, as if something changed while
+    """The first request opens the Kerala incident; one with "earthquake" in it opens the Kathmandu incident. "later" frees a boat after a few seconds, as if something changed while
     the user is typing. "silent" opens another incident
     and ends without a dashboard. Every other request repeats what the model was told about the page."""
 
@@ -31,8 +31,8 @@ class Scripted:
 
     async def ask(self, contents, tools, log):
         last = contents[-1].parts[0]
-        if last.text and (self.incident is None or last.text.startswith("silent")):
-            self.step, self.silent = 0, last.text.startswith("silent")
+        if last.text and (self.incident is None or last.text.startswith("silent") or "earthquake" in last.text):
+            self.step, self.silent, self.quake = 0, last.text.startswith("silent"), "earthquake" in last.text
         elif last.text and last.text.startswith("later"):
             await asyncio.sleep(6)
             self.step = 99
@@ -79,6 +79,20 @@ class Scripted:
                 },
             ),
         ]
+        if self.quake:
+            story = [
+                ("search_tools", {"query": "open incident"}),
+                run("create_incident", place="Kathmandu", date="2015-04-25", goal="Look first where it is worst"),
+                run("rank_quake_areas", **changes),
+                (
+                    "open_dashboard",
+                    {
+                        "incident_id": self.incident,
+                        "headline": "Look first in Kathmandu, Patan and Kirtipur",
+                        "panels": ["numbers", "places", "chart", "gaps"],
+                    },
+                ),
+            ]
         if self.silent:
             story = story[:3]
         return self.reply(call=story[self.step]) if self.step < len(story) else self.reply(text="Done.")

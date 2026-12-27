@@ -1,6 +1,6 @@
 # Storm Desk: specification
 
-**Status:** approved on 27 December 2026. Steps 0 to 5 are built and their gates hold (section 12).
+**Status:** approved on 27 December 2026. Steps 0 to 6 are built and their gates hold (section 12).
 
 Facts marked *checked* were tested on 27 December 2026 against the live data sources, or with `prefab-ui` 0.22.0 and `fastmcp` 4.2.11. Section 14 lists what is not proven.
 
@@ -262,7 +262,7 @@ The same idea is used for knowledge (`read_playbook` loads a short guide only wh
 | Area | Flood | Earthquake |
 |---|---|---|
 | Top bar | Title, clock, "Next day", role, "Training exercise" | The same, without "Next day" |
-| Numbers | 4 `Metric`s: places High or worse, people moved, places left out, free crews | 4 `Metric`s: magnitude, strongest shaking, further earthquakes, people in strong shaking |
+| Numbers | 4 `Metric`s: places High or worse, people moved, places left out, free crews | 4 `Metric`s: magnitude, strongest shaking, further earthquakes, people in shaking 7 or more |
 | Main chart | `LineChart`: flow as % of the high level, with a constant series at 100% | `ScatterChart`: earthquakes by time and magnitude |
 | Places | `DataTable` with a level `Badge` and a `Sparkline`; a click opens the place | `DataTable` with shaking and population; "no figure" where it is missing |
 | Second part | Plan board: one `Card` per crew with place, shelter, people and `Progress` | `BarChart`: people by strength of shaking |
@@ -497,6 +497,12 @@ Two advisors reviewed it before the commit. Fixed because of them: an old headli
 - **Nothing is open.** The page offers both example requests, and the saved incidents to open again, for example after a restart. A damaged file is named and left alone.
 - **Loading.** A sentence stands there while the renderer loads. "Next day" says "Getting the new evidence" until the sources have answered.
 - **No key.** The page says at once that the duty officer cannot answer. Everything else works.
+
+**Step 6, built on 27 December 2026.** Two live runs of the contrast prompt are in `logs/step-6/`: 9 and 7 model calls, nothing refused, and no search returned a flood tool. In both, the AI left the charts out, because the description of that panel spoke only of rivers. It now names both hazards; that change was made after these runs. A test holds the same for the natural phrases.
+
+- **The dashboard** has other parts than the flood: magnitude and shaking as numbers, a `ScatterChart` of the 36 earthquakes by time and size, a `BarChart` of people by strength of shaking, and a ranked table. It has no crews, no plan and no "Next day".
+- **The gap is a different one.** These places are judged by their shaking; only the number of people is missing. So the page never says "cannot be judged" here, but "No population figure", and that this does not mean that nobody lives there.
+- "Strongest shaking" is 9, the maximum of the whole map. The strongest listed place is Kathmandu with 7.9.
 
 **If 0a fails:** use FastMCP's own approach, a browser MCP client behind a local proxy, with the versions it pins (`fastmcp/cli/apps_dev.py`).
 
