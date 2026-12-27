@@ -4,6 +4,8 @@ A training exercise for emergency planners. You describe a disaster in one sente
 
 It is an MCP server ([FastMCP](https://gofastmcp.com)), a small agent (Gemini) and a page made with [Prefab](https://prefab.prefect.io). River levels, rain and earthquakes are real. Crews, shelters and the number of people to move are simulated. It is not an official warning, and not a judgement of the real response.
 
+**[Try the recorded demo](https://stormdesk.pravingadekar.com)** in your browser. It plays recorded runs made with Gemini, and nothing needs to be installed. The full app, with a live AI, runs on your own computer.
+
 ## Start it
 
 You need [uv](https://docs.astral.sh/uv/) and a Gemini API key. Without a key you can [play a saved run](#play-a-saved-run).
@@ -38,6 +40,8 @@ The start page lists saved runs. **Play** shows one at the speed that Gemini had
 Two sessions come with Storm Desk, in [`replays/`](replays/): the whole flood, from the first request to the approval, and the earthquake. Your own newest runs (`logs/run_*`) are offered below them. A run fits only as long as the tools give the same results, and clicks between two requests, such as another place for a crew, are not in a log.
 
 ### A copy for the web
+
+This is what runs at [stormdesk.pravingadekar.com](https://stormdesk.pravingadekar.com).
 
 ```
 uv run python publish.py

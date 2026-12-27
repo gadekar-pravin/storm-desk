@@ -10,9 +10,10 @@ const site = await load("/site.json").catch((e) => {
 const start = { main: null, desk: site.first };
 
 // The page keeps what was typed or selected under the id of the incident. So each run gets an id of its own, as in the real app.
+// Not with crypto.randomUUID: browsers have it only on https pages.
 let renew = (value) => value;
 const fresh = (id) => {
-  const [old, now] = [id.slice(-8), crypto.randomUUID().slice(0, 8)];
+  const [old, now] = [id.slice(-8), Math.random().toString(16).slice(2, 10).padEnd(8, "0")];
   return (value) => JSON.parse(JSON.stringify(value).replaceAll(old, now));
 };
 const kept = new Map();

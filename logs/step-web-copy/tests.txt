@@ -68,7 +68,7 @@ tests/test_page.py::test_an_observer_cannot_ask_while_the_page_changes_to_anothe
 tests/test_page.py::test_nothing_else_happens_while_the_clock_moves PASSED [ 98%]
 tests/test_page.py::test_a_run_that_breaks_still_ends_with_a_sentence PASSED [100%]
 
-============================= 59 passed in 22.72s ==============================
+============================= 59 passed in 24.80s ==============================
 
 ============================= test session starts ==============================
 platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python3
@@ -115,7 +115,7 @@ tests/test_guard.py::test_a_deletion_covers_only_what_was_shown PASSED   [ 94%]
 tests/test_guard.py::test_a_field_report_survives_a_new_ranking PASSED   [ 97%]
 tests/test_guard.py::test_a_shortfall_cannot_be_misread PASSED           [100%]
 
-============================== 36 passed in 9.23s ==============================
+============================= 36 passed in 11.74s ==============================
 
 ============================= test session starts ==============================
 platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python3
@@ -156,7 +156,7 @@ tests/test_planning.py::test_a_plan_from_an_older_file_is_checked_before_it_is_s
 tests/test_planning.py::test_the_playbook_is_the_file[flood] PASSED      [ 96%]
 tests/test_planning.py::test_the_playbook_is_the_file[earthquake] PASSED [100%]
 
-============================== 30 passed in 7.01s ==============================
+============================== 30 passed in 9.15s ==============================
 
 ============================= test session starts ==============================
 platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python3
@@ -227,7 +227,7 @@ tests/test_evidence.py::test_a_file_with_wrong_parts_is_damaged_too[change6] PAS
 tests/test_evidence.py::test_a_file_with_wrong_parts_is_damaged_too[change7] PASSED [ 98%]
 tests/test_evidence.py::test_every_result_says_where_its_numbers_come_from PASSED [100%]
 
-============================= 60 passed in 10.61s ==============================
+============================= 60 passed in 12.29s ==============================
 
 ============================= test session starts ==============================
 platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python3
@@ -253,7 +253,7 @@ tests/test_errors.py::test_the_promised_text_arrives_unchanged[Unknown tool] PAS
 tests/test_errors.py::test_a_source_that_fails_without_a_copy PASSED     [ 93%]
 tests/test_errors.py::test_nonsense_gets_a_coded_answer_and_breaks_no_file PASSED [100%]
 
-============================== 15 passed in 6.90s ==============================
+============================== 15 passed in 9.40s ==============================
 
 ============================= test session starts ==============================
 platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python3
@@ -284,7 +284,7 @@ tests/test_replay.py::test_a_session_ends_where_a_run_is_missing PASSED  [ 90%]
 tests/test_replay.py::test_a_changed_tool_result_is_noticed_and_a_new_wording_is_not PASSED [ 95%]
 tests/test_replay.py::test_a_replay_keeps_the_pace_of_the_saved_run PASSED [100%]
 
-============================= 20 passed in 11.40s ==============================
+============================= 20 passed in 13.16s ==============================
 
 ============================= test session starts ==============================
 platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python3
@@ -310,7 +310,7 @@ tests/test_how.py::test_the_python_on_the_page_is_what_runs PASSED       [ 86%]
 tests/test_how.py::test_the_live_part_has_the_river_of_the_run_and_the_levels_of_the_app PASSED [ 93%]
 tests/test_how.py::test_nothing_plays_until_somebody_presses_play PASSED [100%]
 
-============================== 15 passed in 0.57s ==============================
+============================== 15 passed in 0.64s ==============================
 
 ============================= test session starts ==============================
 platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python3
@@ -378,7 +378,7 @@ tests/test_calls.py::test_a_refused_call_says_why PASSED                 [ 96%]
 tests/test_calls.py::test_a_step_of_a_replay_opens_on_both_pages PASSED  [ 98%]
 tests/test_calls.py::test_a_late_click_never_opens_a_call_of_another_log PASSED [100%]
 
-============================== 57 passed in 6.82s ==============================
+============================== 57 passed in 8.50s ==============================
 
 ============================= test session starts ==============================
 platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python3
@@ -404,4 +404,4 @@ tests/test_publish.py::test_prefabs_page_does_not_run_by_itself PASSED   [ 86%]
 tests/test_publish.py::test_the_kept_choices_carry_the_id_of_the_incident PASSED [ 93%]
 tests/test_publish.py::test_another_folder_is_never_replaced PASSED      [100%]
 
-============================== 15 passed in 7.23s ==============================
+============================== 15 passed in 8.57s ==============================
