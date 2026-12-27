@@ -54,9 +54,9 @@ Answer
 class RunLog:
     """One run as JSON lines for machines and Markdown for people. Secrets are removed from both."""
 
-    def __init__(self, folder: Path, secrets: list[str] | None = None, listen=None):
+    def __init__(self, folder: Path | None, secrets: list[str] | None = None, listen=None):
         stem = f"run_{datetime.now():%Y%m%d_%H%M%S_%f}"
-        self.path, self.md, self.events = folder / f"{stem}.jsonl", folder / f"{stem}.md", []
+        self.path, self.md, self.events = folder and folder / f"{stem}.jsonl", folder and folder / f"{stem}.md", []
         self.secrets, self.listen, self.start = [s for s in secrets or [] if s], listen, time.monotonic()
         self.working = True
 
@@ -74,6 +74,12 @@ class RunLog:
             json.loads(json.dumps(data, ensure_ascii=False, default=str))
         )
         self.events.append(event)
+        if self.path:  # a replay is not saved again
+            self.save(event)
+        if self.listen:
+            self.listen(event)
+
+    def save(self, event: dict) -> None:
         try:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             with self.path.open("a", encoding="utf-8") as f:
@@ -84,8 +90,6 @@ class RunLog:
             if self.working:
                 print(f"Cannot write the run log ({e.strerror}). The run continues.", file=sys.stderr)
             self.working = False
-        if self.listen:
-            self.listen(event)
 
     @staticmethod
     def readable(e: dict) -> str:

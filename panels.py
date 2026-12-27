@@ -28,7 +28,9 @@ from prefab_ui.components import (
     Form,
     Grid,
     Heading,
+    Icon,
     Input,
+    Loader,
     Metric,
     Muted,
     Page,
@@ -54,7 +56,7 @@ from prefab_ui.components import (
 )
 from prefab_ui.components.base import defer
 from prefab_ui.components.charts import BarChart, ChartSeries, LineChart, Sparkline
-from prefab_ui.components.control_flow import Else, ForEach, If
+from prefab_ui.components.control_flow import Elif, Else, ForEach, If
 from prefab_ui.rx import auto_name_namespace
 
 import evidence
@@ -72,6 +74,8 @@ LEVELS = {
     "watch": "info",
     "normal": "secondary",
 }
+KINDS = ("Search", "Incident", "Evidence", "Plan", "Dashboard", "Other")  # of work, each with its colour in theme.py
+FAST = 6  # times the speed of a saved run
 BUSY = "{{ desk.running || moving }}"
 
 
@@ -136,10 +140,14 @@ def frame(coordinator: bool) -> PrefabApp:
             "clock": "",
             "messages": [],
             "steps": [],
+            "work": [],
+            "where": "",
             "running": False,
             "ai": True,
             "saved": [],
             "damaged": [],
+            "replay": None,
+            "replays": [],
             "received": 3,
             "packs": {"open": [], "closed": []},
         },
@@ -157,9 +165,13 @@ def frame(coordinator: bool) -> PrefabApp:
             with Row(gap=4, align="center", css_class="flex-wrap border-b-2 border-foreground py-3"):
                 Heading("Storm Desk", level=1, css_class="whitespace-nowrap text-2xl")
                 Text("Training exercise. Not an official warning, and not a judgement of the real response.", css_class="flex-1 basis-80")
+                with If("desk.replay"):
+                    Badge("Replay of a run from {{ desk.replay.day }}", variant="info")
                 Text("Coordinator" if coordinator else "Observer, read-only", css_class="font-medium")
                 if coordinator:
-                    with If("desk.incident_id"):
+                    with If("desk.replay"):
+                        Button("Close replay", variant="outline", size="sm", disabled=BUSY, on_click=open_incident(None))
+                    with Elif("desk.incident_id"):
                         Button("All incidents", variant="outline", size="sm", disabled=BUSY, on_click=open_incident(None))
                 with If("lost"):
                     Badge("Connection lost, trying again", variant="destructive")
@@ -202,6 +214,8 @@ def welcome(coordinator: bool) -> None:
     """What stands here while no incident is open: how to begin, and what is already saved."""
     with If("desk.incident_id"), Card(), CardContent():
         Muted("The dashboard is loading.")
+    with Elif("desk.replay"), Column(gap=6, css_class="mx-auto w-full max-w-5xl lg:pt-8"):
+        progress()
     with Else(), Column(gap=8, css_class="mx-auto w-full max-w-5xl lg:pt-8"):
         with Column(gap=3):
             Heading("No incident is open", level=2, css_class="text-4xl leading-tight")
@@ -224,6 +238,20 @@ def welcome(coordinator: bool) -> None:
                         Heading(where, level=3, css_class="narrow text-2xl")
                         Text(asks[0].upper() + asks[1:], css_class="flex-1")
                         Button(f"Try the {hazard}", variant="outline", css_class="self-start", on_click=SetState("words", text))
+            with If("desk.replays.length"), Card():
+                with CardHeader():
+                    CardTitle("Replay a saved run")
+                    Muted("Replays without a new call to Gemini, so it also works without a key. Your saved incidents remain unchanged.")
+                with CardContent(), Column(gap=3), ForEach("desk.replays"), Row(gap=3, align="center", css_class="flex-wrap"):
+                    for label, fast in (("Play", False), (f"Play {FAST}× faster", True)):
+                        Button(
+                            label,
+                            variant="outline",
+                            size="sm",
+                            disabled=BUSY,
+                            on_click=CallTool("start_replay", arguments={"replay": "{{ $item.id }}", "fast": fast}, on_error=SAY),
+                        )
+                    Text("{{ $item.title }}, {{ $item.size }}, saved on {{ $item.day }}")
         with If("desk.saved.length"), Card():
             with CardHeader():
                 CardTitle("Saved incidents")
@@ -235,6 +263,11 @@ def welcome(coordinator: bool) -> None:
             Muted("{{ $item }} cannot be read. It was left unchanged.")
 
 
+def ask(incident_id: str, text: str) -> CallTool:
+    """A question to the duty officer from a button. It names its incident; what the user types goes through SendMessage."""
+    return CallTool("ask", arguments={"incident_id": incident_id, "text": text}, on_error=SAY)
+
+
 def open_incident(incident_id: str | None) -> CallTool:
     return CallTool("open_incident", arguments={"incident_id": incident_id}, on_error=SAY)
 
@@ -243,6 +276,68 @@ SQUARE = {  # an open group is filled, a closed one is not
     state: f'<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" fill="{fill}" stroke="{QUIET if state == "closed" else INK}" stroke-width="2"/></svg>'
     for state, fill in (("open", INK), ("closed", PAPER))
 }
+
+
+def progress() -> None:
+    """A run before its dashboard is there: how far it is, what was done, and what happens now."""
+    with Column(gap=3):
+        Heading(
+            "{{ desk.replay.running ? 'Playing a saved run' : 'This replay has stopped' }}", level=2, css_class="text-4xl leading-tight"
+        )
+        with Row(gap=3, align="center"):
+            Progress(
+                value="{{ desk.replay.percent }}",
+                size="lg",
+                indicator_class="water",
+                css_class="flex-1",
+                aria_label="Progress of the saved run",
+            )
+            Text("Step {{ desk.replay.at }} of {{ desk.replay.of }}", css_class="whitespace-nowrap font-semibold")
+        Text(
+            "What the duty officer says comes from the saved run. The tools actually run again using recorded evidence. The dashboard appears as soon as the duty officer opens it."
+        )
+    with Column(gap=0, css_class="work"):
+        with ForEach("desk.work"), Row(gap=3, align="start", css_class="border-b border-border py-2.5"):
+            with If("$item.ok"), Div(css_class="tick"):
+                Icon("check", size="sm")
+            with Else(), Div(css_class="tick no"):
+                Icon("x", size="sm")
+            with Column(gap=0, css_class="min-w-0 flex-1"):
+                Text("{{ $item.did }}{{ $item.for ? ': ' + $item.for : '' }}", css_class="text-base font-medium")
+                with If("$item.said"):
+                    Muted("{{ $item.ok ? 'Found ' : '' }}{{ $item.said }}")
+            Text("{{ $item.tool }}", css_class="hidden whitespace-nowrap font-mono text-xs text-muted-foreground sm:block")
+            for kind in KINDS:
+                with If(f"$item.kind == '{kind}'"):
+                    Text(kind, css_class=f"kind {kind.lower()}")
+        with If("desk.replay.running"), Row(gap=3, align="center", css_class="now"):
+            Loader(size="sm")
+            Text("Deciding the next step", css_class="text-base font-semibold")
+
+
+def tool_log() -> None:
+    with ForEach("desk.steps"), Column(gap=0):
+        Text("{{ $item.ok ? '' : 'Refused: ' }}{{ $item.tool }} {{ $item.for }}", css_class="font-mono text-sm")
+        with If("$item.said"):
+            Muted("{{ $item.said }}")
+
+
+def rest_of_replay() -> None:
+    """Stands in the place of the request box: a replay continues with what was asked in the saved run, and with nothing else."""
+    with If("!desk.running"), Column(gap=3, css_class="rest border-t border-border pt-3"):
+        with If("desk.replay.next && desk.replay.clock"):
+            Text("The saved run continues on the next day. Click Next day above the headline.")
+        with Elif("desk.replay.next"):
+            Text("Next request in the saved run", css_class="text-sm font-semibold")
+            Text("{{ desk.replay.next }}", css_class="bg-muted px-3 py-2")
+        with Elif("desk.replay.state == 'ended'"):
+            Text(
+                "The saved run ends here. You can still use the page to approve, decline, or change the plan. Nothing from the replay is saved."
+            )
+        with Else():
+            Text("This replay cannot continue. Close it and start it again.")
+        with If("desk.replay.next && !desk.replay.clock"):
+            Button("Continue", css_class="self-start", disabled=BUSY, on_click=ask("{{ desk.incident_id }}", "{{ desk.replay.next }}"))
 
 
 def side(coordinator: bool) -> None:
@@ -262,21 +357,21 @@ def side(coordinator: bool) -> None:
             with If("desk.running"), Row(gap=2, align="center"):
                 Badge("Working", variant="info")
                 Button("Stop", variant="outline", size="sm", on_click=CallTool("stop_run", arguments={}, on_error=SAY))
-            with If("!desk.ai"):
+            with If("!desk.ai && !desk.replay"):
                 Text("There is no Gemini key, so the duty officer cannot answer. Everything else works.")
             if coordinator:
-                with If("desk.incident_id"):
+                with If("desk.replay"):
+                    rest_of_replay()
+                with Elif("desk.incident_id"):
                     request_box()
                 with If("!desk.incident_id && !desk.messages.length"):
                     Muted("Your questions and the duty officer's answers appear here.")
             else:
-                request_box()
+                with If("!desk.replay"):
+                    request_box()
         with Tab("Tool log", value="log"), Column(gap=2):
             Muted("Newest first.")
-            with ForEach("desk.steps"), Column(gap=0):
-                Text("{{ $item.ok ? '' : 'Refused: ' }}{{ $item.tool }} {{ $item.for }}", css_class="font-mono text-sm")
-                with If("$item.said"):
-                    Muted("{{ $item.said }}")
+            tool_log()
         with Tab("Tools", value="tools"), Column(gap=4):
             with Column(gap=2):
                 with Row(gap=2, align="baseline"):
@@ -449,7 +544,7 @@ def next_day(i: dict, later: str) -> list:
         CallTool(
             "advance_clock",
             arguments={"incident_id": i["id"], "base_revision": i["revision"]},
-            on_success=[SetState("moving", False), SendMessage(f"The clock moved to {planning.day(later)}. {then}", on_error=SAY)],
+            on_success=[SetState("moving", False), ask(i["id"], f"The clock moved to {planning.day(later)}. {then}")],
             on_error=[SetState("moving", False), SAY],
         ),
     ]
@@ -964,15 +1059,14 @@ def repair(i: dict, coordinator: bool) -> None:
                                     on_error=SAY,
                                 ),
                             )
-                        Button(
-                            "Explain this trade-off",
-                            variant="outline",
-                            disabled=BUSY,
-                            on_click=SendMessage(
-                                f'Explain the trade-off of the repair "{o["name"]}": who gains and who is left behind, compared with the other options?',
-                                on_error=SAY,
-                            ),
-                        )
+                        asks = f'Explain the trade-off of the repair "{o["name"]}": who gains and who is left behind, compared with the other options?'
+                        with If(f"!desk.replay || desk.replay.next == '{asks}'"):
+                            Button(
+                                "Explain this trade-off",
+                                variant="outline",
+                                disabled=BUSY,
+                                on_click=ask(i["id"], asks),
+                            )
         if (best := max(sum(a["people"] for a in o["actions"]) for o in found)) < top:
             Muted(
                 f"There is a plan that moves {top:,} people. It is not offered because it leaves more places out to move {top - best} more people."
@@ -1103,12 +1197,13 @@ def place(incident: dict, item: str, coordinator: bool) -> PrefabApp:
                 if gap:
                     unknown(i, gap, coordinator)
                 with Row(gap=2):
-                    Button(
-                        "Ask about this place",
-                        size="sm",
-                        disabled=BUSY,
-                        on_click=SendMessage(f"What is known about {name(item)}, and how sure is it?", on_error=SAY),
-                    )
+                    with If("!desk.replay"):
+                        Button(
+                            "Ask about this place",
+                            size="sm",
+                            disabled=BUSY,
+                            on_click=ask(i["id"], f"What is known about {name(item)}, and how sure is it?"),
+                        )
                     Button(
                         "Close",
                         variant="ghost",

@@ -15,6 +15,7 @@ import os
 import secrets
 import socket
 import sys
+import tempfile
 from pathlib import Path
 
 import uvicorn
@@ -27,7 +28,9 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 import agent
+import panels
 import planning
+import replay
 import stage
 import theme
 
@@ -35,8 +38,10 @@ HERE = Path(__file__).parent
 ROLES = ("observer", "agent", "coordinator")
 PAGE_MAY_CALL = {
     "poll_desk",
-    "stop_run",  # these two are answered here, like the poll; they are no MCP tools
+    "stop_run",  # these four are answered here, like the poll; they are no MCP tools
     "open_incident",
+    "start_replay",
+    "ask",
     "show_panel",
     "advance_clock",
     "decide",
@@ -70,6 +75,7 @@ PLAIN = {
 # The search shows most tools only when they are open, so the MCP client warns at every call that it does not know them.
 logging.getLogger("client").addFilter(lambda r: "not listed by server" not in r.getMessage())
 MOVED_ON = "Another incident is open now, so nothing was changed. Wait a second for the page to update."
+ONLY_SAVED = "This is a replay, so the duty officer only answers what was asked in the saved run. Close the replay to ask something new."
 UNREADABLE = "This incident file cannot be read. It was left unchanged."
 EVERY_PANEL = ("numbers", "repair", "plan", "chart", "places", "gaps")
 
@@ -86,6 +92,38 @@ class Refused(Exception):
     """A plain sentence for the user."""
 
 
+# What each tool did, in words for people, and what kind of work it is.
+DID = {
+    "search_tools": ("Search", "Searched for tools"),
+    "create_incident": ("Incident", "Opened an incident"),
+    "read_incident": ("Incident", "Reviewed the incident"),
+    "update_incident": ("Incident", "Updated the incident"),
+    "list_incidents": ("Incident", "Viewed saved incidents"),
+    "delete_incident": ("Incident", "Requested to delete the incident"),
+    "get_river_flow": ("Evidence", "Checked river levels"),
+    "get_rainfall": ("Evidence", "Checked rainfall"),
+    "rank_flood_places": ("Evidence", "Assessed the danger at each place"),
+    "get_quake_facts": ("Evidence", "Reviewed the earthquake facts"),
+    "get_shaking_by_city": ("Evidence", "Checked shaking intensity in each city"),
+    "list_aftershocks": ("Evidence", "Checked the later earthquakes"),
+    "rank_quake_areas": ("Evidence", "Ranked where to check first"),
+    "get_detail": ("Evidence", "Examined one piece of evidence in detail"),
+    "find_substitute_evidence": ("Evidence", "Searched for nearby evidence"),
+    "record_field_report": ("Evidence", "Noted a field report"),
+    "list_resources": ("Plan", "Checked crews and shelters"),
+    "read_playbook": ("Plan", "Reviewed the playbook"),
+    "create_plan": ("Plan", "Saved a response plan"),
+    "assign_crew": ("Plan", "Changed where a crew goes"),
+    "check_plan": ("Plan", "Checked the plan"),
+    "suggest_repairs": ("Plan", "Searched for ways to repair the plan"),
+    "apply_repair": ("Plan", "Saved a repair as a new plan"),
+    "compare_plans": ("Plan", "Compared the plans"),
+    "choose_plan": ("Plan", "Selected a plan"),
+    "submit_plan": ("Plan", "Submitted the plan for approval"),
+    "open_dashboard": ("Dashboard", "Created the dashboard"),
+}
+
+
 def result(structured: dict) -> dict:
     return {"content": [], "structuredContent": structured}
 
@@ -97,8 +135,12 @@ def step(event: dict) -> dict:
     if event["tool"] == "search_tools" and event["ok"]:
         found = json.loads(event["result"])
         said = ", ".join(t["name"] for t in found["open_now"]) or " ".join(c["why"] for c in found.get("closed_now", [])) or "nothing found"
+    tool = str(args.get("name", "call_tool"))[:60] if inner else event["tool"]
+    kind, did = DID.get(tool, ("Other", "Tried a tool that does not exist"))
     return {
-        "tool": str(args.get("name", "call_tool"))[:60] if inner else event["tool"],
+        "tool": tool,
+        "kind": kind,
+        "did": did if event["ok"] else "Was refused; looking for another way",
         "for": str(args.get("query", ""))[:80],
         "ok": event["ok"],
         "said": said,
@@ -118,8 +160,23 @@ def groups(incident: dict | None, received: set[str], used: set[str]) -> dict[st
 class Desk:
     """One page and its conversation. The incident itself lives in the MCP server."""
 
-    def __init__(self, role: str, page: Client, ai: Client, model, logs: Path, secret: list[str], leader: Desk | None = None):
+    def __init__(
+        self,
+        role: str,
+        page: Client,
+        ai: Client,
+        model,
+        logs: Path,
+        secret: list[str],
+        leader: Desk | None = None,
+        rehearsal: tuple[Client, Client] | None = None,
+    ):
         self.role, self.page, self.ai, self.model, self.logs, self.secret = role, page, ai, model, logs, secret
+        self.real, self.rehearsal = (page, ai), rehearsal  # a replay has an MCP server of its own, so it never touches a saved incident
+        self.replay: replay.Replay | None = None
+        self.replays: dict[str, replay.Session] = {}
+        self.heard = 0  # the last event of the coordinator that the observer page has shown
+        self.kept: tuple = ()  # the conversation from before the replay
         self.key = secrets.token_urlsafe(24)
         self.event = 0  # goes up whenever anything on this page changes
         self.messages: list[dict] = []
@@ -169,9 +226,22 @@ class Desk:
             for before, m in zip([{"at": None}, *last], last, strict=False)
         ]
 
-    async def call(self, name: str, args: dict) -> dict:
+    def rehearse(self, new: replay.Replay | None) -> None:
+        """Begin a replay, or end it. Its conversation stays apart, so the real AI never hears of it.
+        The observer page keeps its own: nobody can ask there during a replay, and an answer from before may still arrive."""
+        if not self.leader:
+            if new and not self.replay:
+                self.kept = self.messages, self.steps, self.received, self.used
+            if new:
+                self.messages, self.steps, self.received, self.used = [], [], set(), set()
+            elif self.replay:
+                self.messages, self.steps, self.received, self.used = self.kept
+        self.replay = new
+        self.page, self.ai = self.rehearsal if new else self.real
+
+    async def call(self, name: str, args: dict, page: Client | None = None) -> dict:
         """One call from the page to the MCP server, with the rights of this page. The answer has the MCP form."""
-        r = await self.page.call_tool(name, args, raise_on_error=False)
+        r = await (page or self.page).call_tool(name, args, raise_on_error=False)
         return {
             "content": [{"type": "text", "text": b.text} for b in r.content if b.type == "text"] if r.is_error else [],
             "isError": bool(r.is_error),
@@ -193,8 +263,22 @@ class Desk:
             if self.leader:
                 raise Refused("This page shows what the coordinator opens.")
             self.part += 1
+            self.rehearse(None)
             self.open(args.get("incident_id") or None)
             return result({})
+        if name == "start_replay":
+            if self.leader:
+                raise Refused("This page shows what the coordinator opens.")
+            saved = self.replays.get(args["replay"]) if isinstance(args.get("replay"), str) else None
+            if not saved or not self.rehearsal:
+                raise Refused("This saved run is no longer available. Reload the page.")
+            self.rehearse(replay.Replay(saved, panels.FAST if args.get("fast") is True else 1))
+            self.open(None)
+            return result(await self.message(self.replay.next))
+        if name == "ask":  # a button about an incident: it names the incident, so a late click cannot be about another one, or about none
+            if not isinstance(args.get("text"), str) or not self.show or args.get("incident_id") != self.show["incident_id"]:
+                raise Refused(MOVED_ON)
+            return result(await self.message(args["text"]))
         # A click in a tab that is behind. The observer page is left to the MCP server, which refuses it every change.
         if not self.leader and (not self.show or args.get("incident_id") != self.show["incident_id"]):
             raise Refused(MOVED_ON)
@@ -204,6 +288,11 @@ class Desk:
             return plainly(await self.call(name, args))
         finally:
             self.changing = False
+
+    @property
+    def where(self) -> str:
+        """What this page shows. The browser sends it back with each request, so that a late one is noticed."""
+        return ("replay " if self.replay else "") + (self.show["incident_id"] if self.show else "")
 
     def free(self) -> None:
         """One change at a time, also with the page open in two tabs. So the incident cannot be switched while its clock moves."""
@@ -215,18 +304,24 @@ class Desk:
         self.show = {"incident_id": incident_id, "headline": headline, "panels": list(EVERY_PANEL)} if incident_id else None
         self.main, self.revision, self.incident, self.looking_at, self.clock = None, None, incident_id, "", ""
         self.incident_now = None
+        if not incident_id and not self.leader:
+            self.replays = replay.offered(self.logs)
         self.event += 1
 
     async def news(self, args: dict) -> dict:
         """What changed since the page last looked. Panels are drawn again only when the incident or the conversation changed."""
         async with self.lock:
-            if self.leader and self.leader.show is not self.followed:
+            if self.leader and (self.leader.show is not self.followed or self.leader.replay is not self.replay):
+                if self.leader.replay is not self.replay:
+                    self.rehearse(self.leader.replay)
                 self.followed = show = self.leader.show
                 self.part += 1
                 self.open(show and show["incident_id"])
                 self.show = show
+            if self.replay and self.leader and self.leader.event != self.heard:  # the progress of the replay is the coordinator's
+                self.heard, self.event = self.leader.event, self.event + 1
             if not self.show:
-                seen = await self.call("poll_desk", {})
+                seen = await self.call("poll_desk", {}, self.real[0])
                 if not seen["isError"] and seen["structuredContent"] != self.saved:
                     self.saved, self.event = seen["structuredContent"], self.event + 1
             if show := self.show:  # the AI may show something else while this waits; then these answers are dropped
@@ -253,18 +348,23 @@ class Desk:
                         self.placing = self.running
             if args.get("seen") == self.event:
                 return {"event": self.event}
+            plays = self.leader if self.replay and self.leader else self
             out = {
                 "event": self.event,
                 "main": self.main,
                 "desk": {
                     "event": self.event,
+                    "where": self.where,
                     "incident_id": self.show["incident_id"] if self.show else None,
                     "revision": self.revision,
                     "clock": self.clock,
                     "messages": self.talk(),
                     "steps": self.steps[:-31:-1],
+                    "work": plays.steps[-10:],  # the same in the order of the work, for the page while there is no dashboard
                     "running": self.running,
                     "ai": bool(self.model),
+                    "replay": self.replay and self.replay.about | {"running": plays.running},
+                    "replays": [s.about for s in self.replays.values()],
                     "saved": self.saved.get("incidents", []),
                     "damaged": self.saved.get("damaged_files", []),
                     "received": len(self.received) + 3,
@@ -278,23 +378,31 @@ class Desk:
                     out |= {"detail": part["structuredContent"]["view"], "item": item}
             return out
 
-    async def message(self, text: str) -> dict:
+    async def message(self, text: str, where: str | None = None) -> dict:
         text = text.strip()
         if not text:
             raise Refused("Write something first.")
         if len(text) > MAX_TEXT:
             raise Refused(f"This has {len(text)} characters. Please use at most {MAX_TEXT}.")
         self.free()
+        saved = (self.leader or self).replay  # of the coordinator: the observer page notices a replay only at its next poll
+        if saved and (self.leader or text != saved.next):
+            raise Refused(ONLY_SAVED)
+        late = where is not None and where != self.where  # another tab closed the replay or opened something else
         if self.leader:  # the browser may still show the incident from before the coordinator went on
             now, here = self.leader.show, self.show
-            if (now and now["incident_id"]) != (here and here["incident_id"]) or (here and not self.incident_now):
-                raise Refused(MOVED_ON)
+            late |= (now and now["incident_id"]) != (here and here["incident_id"]) or bool(here and not self.incident_now)
+            late |= self.replay is not None
+        if late:
+            raise Refused(MOVED_ON)
+        if saved:
+            saved.begin()
         self.part += 1
         self.say("You", text)
         if self.leader and self.incident_now:  # an observer only asks, and the coordinator may go on meanwhile
             self.place_messages(self.incident_now)
         self.placing = not self.leader
-        if not self.model:
+        if not self.model and not self.replay:
             self.say("Storm Desk", "There is no Gemini key, so the duty officer cannot answer.")
             return {}
         self.task = asyncio.create_task(self.work(text))
@@ -322,9 +430,9 @@ class Desk:
 
         log, part = None, self.part
         try:
-            log = agent.RunLog(self.logs, self.secret, heard)
+            log = agent.RunLog(None if self.replay else self.logs, self.secret, heard)
             about = agent.context(self.incident, self.looking_at, self.messages[:-1][-6:])
-            answer = await agent.run_agent(self.ai, self.model, text, log, about, shown, touched)
+            answer = await agent.run_agent(self.ai, self.replay or self.model, text, log, about, shown, touched)
         except asyncio.CancelledError:
             if log:
                 log.add("stopped")
@@ -337,8 +445,9 @@ class Desk:
         self.task = None
         self.say("Duty officer", answer, part)
 
-    async def context(self, text: str) -> dict:
-        self.looking_at = text.strip()[:200]
+    async def context(self, text: str, where: str | None = None) -> dict:
+        if where is None or where == self.where:
+            self.looking_at = text.strip()[:200]
         return {}
 
 
@@ -350,7 +459,7 @@ def free_port() -> int:
 
 
 @contextlib.asynccontextmanager
-async def desk_server(data: Path):
+async def desk_server(data: Path, **more: str):
     """Start the MCP server and connect once for each role. It gets only what it needs, so never the Gemini key."""
     port, tokens = free_port(), {r: secrets.token_urlsafe(32) for r in ROLES}
     env = {k: os.environ[k] for k in ("PATH", "HOME", "SYSTEMROOT", "TEMP", "TMP", "TMPDIR", "LANG", "DESK_SOURCES") if k in os.environ}
@@ -359,7 +468,7 @@ async def desk_server(data: Path):
         str(HERE / "desk_server.py"),
         "--port",
         str(port),
-        env=env | {"DESK_TOKENS": json.dumps(tokens), "DESK_DATA": str(data), "FASTMCP_ENV_FILE": os.devnull},
+        env=env | {"DESK_TOKENS": json.dumps(tokens), "DESK_DATA": str(data), "FASTMCP_ENV_FILE": os.devnull} | more,
     )
     try:
         for _ in range(150):
@@ -438,7 +547,7 @@ def create_app(data: Path, logs: Path, model=None, key: str = "") -> Starlette:
         async def handler(desk: Desk, body: dict) -> dict:
             if not isinstance(body.get("text"), str):
                 raise ValueError
-            return await getattr(desk, method)(body["text"])
+            return await getattr(desk, method)(body["text"], body.get("where"))
 
         return handler
 
@@ -462,15 +571,21 @@ def create_app(data: Path, logs: Path, model=None, key: str = "") -> Starlette:
 
     @contextlib.asynccontextmanager
     async def lifespan(app):
-        async with desk_server(data) as (clients, tokens):
-            hide = [key, *tokens]
-            desks["coordinator"] = Desk("coordinator", clients["coordinator"], clients["agent"], model, logs, hide)
-            desks["observer"] = Desk("observer", clients["observer"], clients["observer"], model, logs, hide, desks["coordinator"])
-            app.state.desks, app.state.clients = desks, clients
-            yield
-            for d in desks.values():
-                if d.task:
-                    d.task.cancel()
+        with tempfile.TemporaryDirectory(prefix="storm-desk-replay-") as folder:
+            async with desk_server(data) as (clients, tokens), desk_server(Path(folder), DESK_SOURCES="recorded") as (again, more):
+                hide = [key, *tokens, *more]
+                leader = Desk(
+                    "coordinator", clients["coordinator"], clients["agent"], model, logs, hide, None, (again["coordinator"], again["agent"])
+                )
+                leader.replays = replay.offered(logs)
+                own = clients["observer"], again["observer"]
+                desks["coordinator"] = leader
+                desks["observer"] = Desk("observer", own[0], own[0], model, logs, hide, leader, (own[1], own[1]))
+                app.state.desks, app.state.clients = desks, clients
+                yield
+                for d in desks.values():
+                    if d.task:
+                        d.task.cancel()
 
     return Starlette(
         routes=[

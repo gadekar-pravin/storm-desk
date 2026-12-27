@@ -16,6 +16,7 @@ CREWS = (
     INK,
 )  # each crew keeps its colour, on the map and in the lists; its name is always beside it
 PLANS = ("#8ab3c6", "#5f95ae", "#2f6f8f", "#17425a")  # saved plans in a comparison: the newest is the darkest
+NOW = "#e3f0f6"  # what is going on at this moment
 TO_MOVE = "#d3dbdf"  # beside them, how many people have to move
 FONTS = Path(__file__).parent / "static" / "fonts"
 TEXT = "'Barlow', ui-sans-serif, system-ui, sans-serif"
@@ -56,6 +57,15 @@ h1, h2, .pf-card-title, .pf-dialog-title, .font-bold, .narrow {{ font-family: {N
 .pf-progress-indicator.water {{ background: {WATER}; }}
 .talk {{ display: flex; flex-direction: column-reverse; max-height: 60vh; overflow-y: auto; }}
 .talk > * {{ margin-bottom: auto; }}  /* a short conversation starts at the top */
+.talk:has(~ .rest) {{ max-height: 48vh; }}  /* so that the next step of a replay is in sight */
+.tick {{ display: flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; background: {WATER}; color: {PAPER}; }}
+.tick.no {{ background: {PAPER}; color: {INK}; box-shadow: inset 0 0 0 2px {INK}; }}
+.now {{ padding: 0.75rem 1rem; background: {NOW}; border-left: 4px solid {WATER}; }}
+.kind {{ flex: none; width: 6rem; padding: 2px 8px; text-align: center; font-size: 0.8125rem; font-weight: 600; background: {NOW}; color: {INK}; }}
+.kind.evidence {{ background: {SEA}; }}
+.kind.plan {{ background: {WATER}; color: {PAPER}; }}
+.kind.dashboard {{ background: {INK}; color: {PAPER}; }}
+.kind.search, .kind.other {{ background: {PAPER}; box-shadow: inset 0 0 0 1px {QUIET}; }}
 .rule::after {{ content: ""; flex: 1; border-top: 1px solid {LINE}; }}
 @media (min-width: 1024px) {{
   .talk {{ height: calc(100vh - 15rem); max-height: none; }}

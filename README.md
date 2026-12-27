@@ -6,7 +6,7 @@ It is an MCP server ([FastMCP](https://gofastmcp.com)), a small agent (Gemini) a
 
 ## Start it
 
-You need [uv](https://docs.astral.sh/uv/) and a Gemini API key.
+You need [uv](https://docs.astral.sh/uv/) and a Gemini API key. Without a key you can [play a saved run](#play-a-saved-run).
 
 ```bash
 uv sync
@@ -25,6 +25,17 @@ Then press **Next day**. The plan breaks, and the page offers ways to repair it.
 Your incidents are kept in `data/incidents/`; **All incidents** opens an earlier one. For a different disaster, with different tools and another dashboard, press **All incidents** and try the earthquake.
 
 Without the page: `uv run python live.py "Kerala, 14 August 2018: ..."`. `GEMINI_MODEL` changes the model. `DESK_SOURCES=recorded` works without the internet, except for Gemini. The key is read from the environment and never saved.
+
+## Play a saved run
+
+The start page lists saved runs. **Play** shows one at the speed that Gemini had, **Play 6× faster** in a fraction of the time. No call to Gemini is made, so it costs nothing and needs no key.
+
+- What the duty officer says and asks for comes from the log. The tools really run again, on the recorded copies of the evidence, and the dashboard is made from their results.
+- You still press **Next day**, **Continue** and **Approve** yourself.
+- The replay compares each tool result with the log. If one differs, for example because you gave a crew another place or because the live evidence of your own run differs from the recorded copy, it stops and says so.
+- A replay has its own MCP server and a temporary folder. It never touches your incidents, and nothing of it is saved.
+
+Two sessions come with Storm Desk, in [`replays/`](replays/): the whole flood, from the first request to the approval, and the earthquake. Your own newest runs (`logs/run_*`) are offered below them. A run fits only as long as the tools give the same results, and clicks between two requests, such as another place for a crew, are not in a log.
 
 ## What one prompt does
 
@@ -92,7 +103,7 @@ HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and th
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-look/tests.txt`](logs/step-look/tests.txt).
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-replay/tests.txt`](logs/step-replay/tests.txt).
 
 Complete runs with Gemini, with every model call, tool call and answer:
 
@@ -101,6 +112,7 @@ Complete runs with Gemini, with every model call, tool call and answer:
 | One prompt that uses the internet, the local file and the Prefab dashboard | [`logs/step-4/1-main-prompt.md`](logs/step-4/1-main-prompt.md) |
 | After "Next day" the AI finds the repair tools that were closed before | [`logs/step-4/2-next-day.md`](logs/step-4/2-next-day.md) |
 | A repair is chosen and submitted; the approval is left to the person | [`logs/step-3/7-browser-repair-and-submit.md`](logs/step-3/7-browser-repair-and-submit.md) |
+| The whole flood with the rules of today, in four requests: plan, repair, trade-off, submit | [`replays/`](replays/), from `run_20261227_162657_215372.md` on |
 | Another disaster: other tools, another dashboard | [`logs/step-6/1-earthquake-prompt.md`](logs/step-6/1-earthquake-prompt.md) |
 | The same prompt with and without the tool search | [`logs/step-7/`](logs/step-7/) |
 | A refused call, and how the AI recovers (step 0, with an early server) | [`logs/step-0/4-refused-then-recovered.md`](logs/step-0/4-refused-then-recovered.md) |
@@ -118,6 +130,7 @@ The other folders are from earlier build steps.
 | `store.py` | The incident files |
 | `panels.py`, `maps.py`, `theme.py` | The dashboard; the map of a flood; colours and type |
 | `agent.py`, `studio.py`, `live.py` | The agent; the web page; one request in the terminal |
+| `replay.py`, `replays/` | Playing saved runs again; the runs that come with Storm Desk |
 | `scenarios/`, `recorded/`, `playbooks/` | The two exercises, the recorded copies of the sources, and the rules the AI can read |
 | `scripts/` | Recording the sources again; the token comparison |
 | `host/`, `static/host.js` | The small page that hosts the Prefab app: its source, and the built file. Node is needed only to build it again. |

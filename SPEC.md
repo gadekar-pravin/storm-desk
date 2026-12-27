@@ -253,7 +253,7 @@ The same idea is used for knowledge (`read_playbook` loads a short guide only wh
 - It judges and explains: which places matter most, what each option costs, which one fits the goal of the incident. Python calculates levels, travel, capacity and conflicts.
 - It must say when evidence is missing, and may not call a place safe because of a gap.
 - `UpdateContext` from the page (for example "the user is looking at Chengannur") is added to the next request. It does not start one.
-- `SendMessage` from the page starts a request. If one is running, the page says so and keeps the text.
+- `SendMessage` from the page starts a request: what the user types. A button uses `CallTool(ask)`, which also names its incident. If one is running, the page says so and keeps the text.
 - While a request runs, controls that change the plan are disabled. The user can press Stop at any time.
 - The AI acts with the rights of the page it was asked from. On the observer page it can only read.
 
@@ -277,7 +277,7 @@ The same idea is used for knowledge (`read_playbook` loads a short guide only wh
 After "Next day", the main area shows the options, for example "Move the most people", "Leave no place out" and "Finish as many places as possible".
 
 1. **Select one.** The map and the crews change at once, marked "Preview, not saved". Each option names who is left behind: "Leaves all 800 in Aluva".
-2. **Ask.** "Explain this trade-off" sends the AI the selected option (`SendMessage`).
+2. **Ask.** "Explain this trade-off" sends the AI the selected option (`CallTool(ask)`).
 3. **Use it.** `CallTool(apply_repair)` saves it as a new plan.
 4. **Submit and approve**, without leaving the screen.
 
@@ -287,7 +287,7 @@ After "Next day", the main area shows the options, for example "Move the most pe
 |---|---|
 | Click a place | `CallTool(show_panel)` fills the detail area; `UpdateContext` tells the AI what you are looking at |
 | Give a crew another place with `Select` | `CallTool(assign_crew)`; the plan is checked and the numbers change |
-| Press "Next day" | `CallTool(advance_clock)`, then `SendMessage` to the AI |
+| Press "Next day" | `CallTool(advance_clock)`, then `CallTool(ask)` to the AI |
 | Move the slider "What if High started at … %" | A preview in the charts and the table. It is not saved. |
 | Fill in a gap | `Form` with the report; `CallTool(record_field_report)` |
 | Compare plans | `BarChart` per place and a table, in the plan card; "Choose this one" calls `CallTool(choose_plan)` |
@@ -609,3 +609,14 @@ Two independent reviews were completed on 27 December 2026, by Fable (`claude-fa
 - **People left behind** have a column in the table of places and a part of the bar under "People moved". On a phone the table leaves out the small curve and "Moved", so that "Left" fits.
 - **One look.** The colours, typefaces, weights and corners that the browser really draws were read out on every screen. Three parts of Prefab did not follow the theme (the short message after a click, the key numbers and the dialog); `theme.py` now covers them.
 - **Wording.** Every text that people see on the page was reviewed once for clearer English, and each change was checked by hand. The prompts that the page sends to the AI and the rules for the AI are unchanged. A few reasons and source messages are shared by the page and the tools, so the AI now reads the new wording there too.
+
+**Replay, built on 27 December 2026.** A saved run plays again without a call to Gemini (`replay.py`).
+
+- **What is real.** `Replay` stands in the place of the Gemini client and gives the replies from the log. Everything else is the same code as in a live run: the agent's loop, the MCP server with its guard, the search, the dashboard. So the Tool log and the Tools tab fill up as they did then.
+- **Its own server.** The page starts a second MCP server with `DESK_SOURCES=recorded` and a temporary folder. While a replay is on, both pages use that one. The conversation from before is put aside and comes back when the replay is closed, so the real AI never hears of a replay. A replay writes no log.
+- **New ids.** An incident and a request for approval get a new random id each time. The replay learns each pair from the tool results and translates what the log says.
+- **It checks itself.** Each tool result is compared with the log, without what may differ: where the evidence came from, fingerprints, hints in words, and the reasons why a pack is open or closed. For a refusal the code counts, for a search the names of the tools found. A list of all incidents is not compared, because the others are not part of the run. A request that calls no tool has nothing to check. If something differs, the replay stops with a sentence that names the tool. The test `test_the_flood_plays_to_its_end_and_can_be_approved` therefore also shows that the tools still give the results that Gemini saw.
+- **Only what was asked.** In a replay the page offers the next request of the saved run and nothing else. Any other question is refused, also on the observer page. A button names the incident that it is about, and the host page adds to each typed request what it shows (`where`). So a late click in a second tab, after the replay was closed, is refused and never reaches Gemini.
+- **Which runs.** Finished runs of the page, by incident: the run that opened it and those that followed. The two sessions in `replays/` were made with `live.py` on 27 December 2026, on recorded evidence. A stopped run, a comparison and a damaged file are left out, and a session ends where one of its runs is missing.
+- **Progress.** Until the dashboard is there, the page shows "Step 8 of 11" with a bar, what was done in plain words (`DID` in `studio.py`), the kind of work with its colour, and a moving line for what goes on now. A list of tool names alone looked like a page that hangs.
+- **Limit.** Clicks between two requests are not in a log. If such a click changed the incident, the replay stops unless you make the same one.
