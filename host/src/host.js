@@ -25,6 +25,7 @@ bridge.onupdatemodelcontext = (c) => ask("/ui/context", { text: (c.content ?? []
 bridge.oninitialized = async () => {
   await bridge.sendToolInput({ arguments: {} });
   await bridge.sendToolResult(page.home);
+  document.getElementById("wait").remove();
 };
 
 // Listen first, then load: the app may speak before its load event.

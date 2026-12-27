@@ -68,7 +68,7 @@ LEVELS = {
     "watch": "info",
     "normal": "secondary",
 }
-BUSY = "{{ desk.running }}"
+BUSY = "{{ desk.running || moving }}"
 
 
 def plain(value):
@@ -126,12 +126,25 @@ def look() -> SetInterval:
 def frame(coordinator: bool) -> PrefabApp:
     """The page that is opened once and never loaded again."""
     state = {
-        "desk": {"event": -1, "incident_id": None, "clock": "", "messages": [], "steps": [], "running": False, "received": 3, "packs": []},
+        "desk": {
+            "event": -1,
+            "incident_id": None,
+            "clock": "",
+            "messages": [],
+            "steps": [],
+            "running": False,
+            "ai": True,
+            "saved": [],
+            "damaged": [],
+            "received": 3,
+            "packs": [],
+        },
         "main": None,
         "detail": None,
         "item": "",
         "words": "",
         "limit": 100,
+        "moving": False,
         "lost": False,
     }
     with PrefabApp(title="Storm Desk", state=state, on_mount=look()) as app:
@@ -140,23 +153,57 @@ def frame(coordinator: bool) -> PrefabApp:
                 Heading("Storm Desk", level=1)
                 Badge("Training exercise", variant="secondary")
                 Badge("Coordinator" if coordinator else "Observer, read-only", variant="outline")
+                if coordinator:
+                    with If("desk.incident_id"):
+                        Button("All incidents", variant="ghost", size="sm", disabled=BUSY, on_click=open_incident(None))
                 with If("lost"):
                     Badge("Connection lost, trying again", variant="destructive")
             Muted("Not an official warning, and not a judgement of the real response.")
             with Grid(columns={"default": 1, "lg": 3}, gap=4):
                 with Column(gap=4, css_class="lg:col-span-2 min-w-0"):
                     with If("!main"):
-                        with Card(), CardContent():
-                            Text("No incident is open. Describe a disaster to the duty officer, for example:")
-                            Muted(
-                                "Kerala, 14 August 2018: the rivers are rising after days of heavy rain. Open an incident, find out which "
-                                "places are in danger, save a response plan, and show me the dashboard."
-                            )
+                        welcome(coordinator)
                     Slot("main")
                 with Column(gap=3, css_class="min-w-0 lg:sticky lg:top-4 lg:self-start lg:max-h-screen lg:overflow-y-auto p-px"):
                     Slot("detail")  # beside the tables, so that a click never moves them
                     side()
     return app
+
+
+KERALA = "Kerala, 14 August 2018: the rivers are rising after days of heavy rain. Open an incident, find out which places are in danger, save a response plan, and show me the dashboard."
+NEPAL = "Kathmandu, 25 April 2015: a strong earthquake struck a few hours ago. Open an incident and show me where to look first."
+
+
+def welcome(coordinator: bool) -> None:
+    """What stands here while no incident is open: how to begin, and what is already saved."""
+    with If("desk.incident_id"), Card(), CardContent():
+        Muted("The dashboard is loading.")
+    with Else(), Card():
+        with CardHeader():
+            CardTitle("No incident is open")
+            Muted(
+                "Describe a disaster to the duty officer."
+                if coordinator
+                else "This page shows what the coordinator opens. It can change nothing."
+            )
+        with CardContent(), Column(gap=3):
+            if coordinator:
+                for label, text in (("Try the flood", KERALA), ("Try the earthquake", NEPAL)):
+                    with Row(gap=3, align="center"):
+                        Button(label, variant="outline", size="sm", on_click=SetState("words", text))
+                        Muted(text)
+            with If("desk.saved.length"):
+                Text("Saved incidents", css_class="font-medium")
+                with ForEach("desk.saved"), Row(gap=3, align="center"):
+                    if coordinator:
+                        Button("Open", variant="outline", size="sm", disabled=BUSY, on_click=open_incident("{{ $item.id }}"))
+                    Text("{{ $item.title }}, {{ $item.clock }}, revision {{ $item.revision }}")
+            with ForEach("desk.damaged"):
+                Muted("{{ $item }} cannot be read. It was left as it is.")
+
+
+def open_incident(incident_id: str | None) -> CallTool:
+    return CallTool("open_incident", arguments={"incident_id": incident_id}, on_error=SAY)
 
 
 def side() -> None:
@@ -169,9 +216,11 @@ def side() -> None:
             Input(name="words", placeholder="Ask the duty officer")
             Button(
                 "Send",
-                disabled="{{ !words || desk.running }}",
+                disabled="{{ !words || desk.running || moving }}",
                 on_click=SendMessage("{{ words }}", on_success=SetState("words", ""), on_error=SAY),
             )
+            with If("!desk.ai"):
+                Text("There is no Gemini key, so the duty officer cannot answer. Everything else works.")
             with ForEach("desk.messages"):
                 Text("{{ $item.who }}: {{ $item.text }}")
         with Tab("Tool log", value="log"), Column(gap=2):
@@ -205,7 +254,13 @@ def main_area(incident: dict, headline: str, order: list[str], coordinator: bool
                         with Row(gap=2, align="center"):
                             Muted(f"{i['title']}, {planning.day(i['clock'])} {i['clock'][:4]}, revision {i['revision']}")
                             if coordinator and s["next_clock"] and i["clock"] != s["next_clock"]:
-                                Button("Next day", variant="outline", size="sm", disabled=BUSY, on_click=next_day(i, s["next_clock"]))
+                                Button(
+                                    "{{ moving ? 'Getting the new evidence' : 'Next day' }}",
+                                    variant="outline",
+                                    size="sm",
+                                    disabled=BUSY,
+                                    on_click=next_day(i, s["next_clock"]),
+                                )
                         Muted(f"Goal: {i['goal']}")
                 if waits:
                     decision(i, coordinator)
@@ -239,14 +294,17 @@ def facts(i: dict) -> str:
     return f"{says}. Plan {p['id']} {now.get(state_of(i)[0], 'is a draft')}"
 
 
-def next_day(i: dict, later: str) -> CallTool:
+def next_day(i: dict, later: str) -> list:
     then = "Check the plan, find ways to repair it, and recommend one." if i["plans"] else "Tell me what changed."
-    return CallTool(
-        "advance_clock",
-        arguments={"incident_id": i["id"], "base_revision": i["revision"]},
-        on_success=SendMessage(f"The clock moved to {planning.day(later)}. {then}", on_error=SAY),
-        on_error=SAY,
-    )
+    return [
+        SetState("moving", True),  # the new evidence can take some seconds
+        CallTool(
+            "advance_clock",
+            arguments={"incident_id": i["id"], "base_revision": i["revision"]},
+            on_success=[SetState("moving", False), SendMessage(f"The clock moved to {planning.day(later)}. {then}", on_error=SAY)],
+            on_error=[SetState("moving", False), SAY],
+        ),
+    ]
 
 
 def decision(i: dict, coordinator: bool) -> None:

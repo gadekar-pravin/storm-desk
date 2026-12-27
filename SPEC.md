@@ -1,6 +1,6 @@
 # Storm Desk: specification
 
-**Status:** approved on 27 December 2026. Steps 0 to 4 are built and their gates hold (section 12).
+**Status:** approved on 27 December 2026. Steps 0 to 5 are built and their gates hold (section 12).
 
 Facts marked *checked* were tested on 27 December 2026 against the live data sources, or with `prefab-ui` 0.22.0 and `fastmcp` 4.2.11. Section 14 lists what is not proven.
 
@@ -347,7 +347,7 @@ Then the page sends the AI: "The clock moved to 15 August. Check the plan, find 
 
 ## 9. What each failure says
 
-These are the exact texts, as MCP tool errors.
+These are the exact texts, as MCP tool errors. `tests/test_errors.py` produces every one of them and compares it with this table.
 
 | Case | Text |
 |---|---|
@@ -358,9 +358,9 @@ These are the exact texts, as MCP tool errors.
 | Submission with a conflict | `HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and the shelter in aluva is in an Extreme area. Nothing was submitted. Call suggest_repairs, then apply_repair.` |
 | Outdated approval | `CHANGED_SINCE_SHOWN: The plan or its evidence changed after this approval was shown. Nothing was released. Look at the current version and submit it again.` |
 | File changed | `CHANGED_MEANWHILE: The incident is at revision 9; you sent revision 7. Nothing was saved. Call read_incident, look at what changed, then try again.` |
-| No such scenario | `NO_SCENARIO: There is no exercise for Chennai, 1 December 2015. Nothing was created. Available: Kerala, 14 August 2018 (flood); Kathmandu, 25 April 2015 (earthquake). Ask the user which one they want.` |
+| No such scenario | `NO_SCENARIO: There is no exercise for Chennai, 2015-12-01. Nothing was created. Available: Kerala, 14 August 2018 (flood); Kathmandu, 25 April 2015 (earthquake). Ask the user which one they want.` |
 | End of the exercise | `END_OF_EXERCISE: This exercise ends on 15 August 2018. The clock did not move. Work with the current evidence.` |
-| Source fails, no copy | `SOURCE_FAILED: Open-Meteo did not answer in 10 seconds, and there is no recorded copy. No value was made up. Try once more, then tell the user what is missing.` |
+| Source fails, no copy | `SOURCE_FAILED: Open-Meteo did not answer in 10 seconds, and there is no recorded copy. No value was made up, and nothing was changed. Try once more, then tell the user what is missing.` |
 | Wrong arguments | `BAD_ARGUMENTS: assign_crew: "place" is missing. Nothing was changed. Example: {"incident_id": "kerala-flood-3f9a1c20", "base_revision": 3, "plan": "1", "crew": "boat-1", "place": "aluva"}` |
 | Unknown tool | `UNKNOWN_TOOL: There is no tool named assign_boat. Nothing was changed. Call search_tools with a few words, such as "assign crew".` |
 
@@ -455,10 +455,6 @@ Two advisors reviewed the code before the first commit. Fixed because of them: a
 
 A last live run showed one more: the tool said "598 of 600" under `left_behind`, and the AI told the user that 598 people stay behind. Shortfalls now name both numbers.
 
-Left for later steps:
-
-- Step 5: the observer page does not yet show the coordinator's incident, and the page is blank for a moment while the 5 MB renderer loads.
-
 **Step 1, built on 27 December 2026.** The evidence is real. The table in section 2 comes out of the tools, by test (typed in by hand, from recorded copies) and live. The tests in `tests/test_evidence.py` also cover failing sources, the time rule, gaps, the incident file and damaged files.
 
 Two advisors reviewed it before the commit. Fixed because of them: the model's meaningless number for Alappuzha could be read before the ranking; a doubled day could replace a value; the 10 seconds were not a firm limit; ranking twice fetched twice; files with wrong types passed as good; and the simulated number of people stood under a real source.
@@ -492,6 +488,15 @@ Two advisors reviewed it before the commit. Fixed because of them: an old headli
 - The page writes its own headline from the file as soon as the state changes, until the AI writes a new one. While the user works on a plan, the plan stays at the top.
 - A choice on the page (a crew's place, a repair, an open dialog, a typed reason) belongs to one revision of one incident. Any change closes the dialog, so nobody can approve something other than what they opened.
 - Accepted: if the incident changes between the two questions of one poll, the page shows the newer state a second later. Every button carries the revision that it was drawn with, so a click on an old state is refused.
+
+**Step 5, built on 27 December 2026.**
+
+- **The observer page** shows what the coordinator opens, a second later, without the controls. It cannot walk to another incident, and neither can its AI. Its server connection can only read, whatever the page does.
+- **Two texts for one refusal.** The model gets the exact text of section 9, with the next tool to call. A person who clicks gets one plain sentence for the same code (`PLAIN` in `studio.py`), without names of tools.
+- **One change at a time.** While a click is on its way, for example "Next day" while the sources answer, the page and the server refuse another change. So the message to the AI about the new day never meets another incident.
+- **Nothing is open.** The page offers both example requests, and the saved incidents to open again, for example after a restart. A damaged file is named and left alone.
+- **Loading.** A sentence stands there while the renderer loads. "Next day" says "Getting the new evidence" until the sources have answered.
+- **No key.** The page says at once that the duty officer cannot answer. Everything else works.
 
 **If 0a fails:** use FastMCP's own approach, a browser MCP client behind a local proxy, with the versions it pins (`fastmcp/cli/apps_dev.py`).
 

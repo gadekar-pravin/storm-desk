@@ -32,7 +32,8 @@ HERE = Path(__file__).parent
 ROLES = ("observer", "agent", "coordinator")
 PAGE_MAY_CALL = {
     "poll_desk",
-    "stop_run",  # answered here, like the poll; it is no MCP tool
+    "stop_run",  # these two are answered here, like the poll; they are no MCP tools
+    "open_incident",
     "show_panel",
     "advance_clock",
     "decide",
@@ -44,9 +45,34 @@ PAGE_MAY_CALL = {
 }
 MAX_TEXT = 500
 WAIT = "The duty officer is still working. Wait for the answer, then send this again."
+SAVING = "The last click is still being worked on. Wait a moment, then try again."
 
 
+# What the user reads when a click is refused. The text for the model stays in the tool log.
+PLAIN = {
+    "CHANGED_MEANWHILE": "Something changed just before your click, so nothing was saved. Wait a second for the newest state, then try again.",
+    "CHANGED_SINCE_SHOWN": "Something changed after this request was made, so it can no longer be approved. Nothing was done. Look at the current state, then ask for it again.",
+    "ALREADY_DECIDED": "This request is no longer waiting for a decision. Nothing was changed.",
+    "HAS_CONFLICTS": "The plan has a conflict, so it cannot be submitted. Repair it first.",
+    "NOT_OPEN_YET": "This is not possible in the current state of the incident. Nothing was changed.",
+    "END_OF_EXERCISE": "This is the last day of the exercise. The clock did not move.",
+    "SOURCE_FAILED": "There is no usable evidence for this step right now. Nothing was changed, and no value was made up. Try once more in a moment.",
+    "BAD_ARGUMENTS": "This input is missing something, or it is too short or too long. Nothing was changed.",
+    "READ_ONLY": "This page is read-only. Only the coordinator can change something.",
+    "NO_INCIDENT": "This incident no longer exists.",
+    "DAMAGED_FILE": "The file of this incident cannot be read. It was left as it is.",
+    "BUSY": "Another change is being saved. Please try again.",
+}
+UNREADABLE = "The file of this incident cannot be read. It was left as it is."
 EVERY_PANEL = ("numbers", "repair", "plan", "chart", "places", "gaps")
+
+
+def plainly(answer: dict) -> dict:
+    """The answer to a click. A refusal gets the sentence for people."""
+    if answer["isError"]:
+        code = answer["content"][0]["text"].split(":")[0]
+        answer["content"][0]["text"] = PLAIN.get(code, "This did not work. Look at the current state before you try again.")
+    return answer
 
 
 class Refused(Exception):
@@ -87,7 +113,7 @@ def tree(incident: dict | None, received: set[str], used: set[str]) -> list[dict
 class Desk:
     """One page and its conversation. The incident itself lives in the MCP server."""
 
-    def __init__(self, role: str, page: Client, ai: Client, model, logs: Path, secret: list[str]):
+    def __init__(self, role: str, page: Client, ai: Client, model, logs: Path, secret: list[str], leader: Desk | None = None):
         self.role, self.page, self.ai, self.model, self.logs, self.secret = role, page, ai, model, logs, secret
         self.key = secrets.token_urlsafe(24)
         self.event = 0  # goes up whenever anything on this page changes
@@ -102,6 +128,10 @@ class Desk:
         self.received: set[str] = set()
         self.used: set[str] = set()
         self.incident_now: dict | None = None  # as the last poll saw it
+        self.saved: dict = {}  # the incidents to choose from while none is open
+        self.leader = leader  # the observer page shows what the coordinator looks at
+        self.followed: dict | None = None
+        self.changing = False  # a click is on its way to the server; "Next day" can take some seconds
         self.task: asyncio.Task | None = None
         self.lock = asyncio.Lock()
 
@@ -130,29 +160,57 @@ class Desk:
             if self.running:
                 self.task.cancel()
             return result({})
-        if self.running and name != "show_panel":
-            raise Refused(WAIT)
-        return await self.call(name, args)
+        if name == "show_panel":  # a look changes nothing, so it never has to wait
+            return plainly(await self.call(name, args))
+        self.free()
+        if name == "open_incident":
+            if self.leader:
+                raise Refused("This page shows what the coordinator opens.")
+            self.open(args.get("incident_id") or None)
+            return result({})
+        self.changing = True
+        try:
+            return plainly(await self.call(name, args))
+        finally:
+            self.changing = False
+
+    def free(self) -> None:
+        """One change at a time, also with the page open in two tabs. So the incident cannot be switched while its clock moves."""
+        if self.running or self.changing:
+            raise Refused(WAIT if self.running else SAVING)
+
+    def open(self, incident_id: str | None, headline: str = "") -> None:
+        """Show an incident with everything there is, or go back to the list."""
+        self.show = {"incident_id": incident_id, "headline": headline, "panels": list(EVERY_PANEL)} if incident_id else None
+        self.main, self.revision, self.incident, self.looking_at, self.clock = None, None, incident_id, "", ""
+        self.event += 1
 
     async def news(self, args: dict) -> dict:
         """What changed since the page last looked. Panels are drawn again only when the incident or the conversation changed."""
         async with self.lock:
+            if self.leader and self.leader.show is not self.followed:
+                self.followed = show = self.leader.show
+                self.open(show and show["incident_id"])
+                self.show = show
+            if not self.show:
+                seen = await self.call("poll_desk", {})
+                if not seen["isError"] and seen["structuredContent"] != self.saved:
+                    self.saved, self.event = seen["structuredContent"], self.event + 1
             if show := self.show:  # the AI may show something else while this waits; then these answers are dropped
                 seen = await self.call("poll_desk", {"incident_id": show["incident_id"]})
                 incident = seen.get("structuredContent", {}).get("incident")
                 if seen["isError"] and self.show is show:
                     gone = seen["content"][0]["text"].startswith("NO_INCIDENT")
-                    self.show = self.main = self.revision = self.incident = None
-                    self.clock = self.looking_at = ""
-                    self.say(
-                        "Storm Desk",
-                        "This incident was deleted." if gone else "The file of this incident cannot be read. It was left as it is.",
-                    )
+                    self.open(None)
+                    self.say("Storm Desk", "This incident was deleted." if gone else UNREADABLE)
                 elif incident and (incident["revision"] != self.revision or self.main is None):
                     if self.revision and incident["revision"] != self.revision:  # the headline was about an older state
                         self.show = show = show | {"headline": ""}  # then the page writes one from the file
                     drawn = await self.call("open_dashboard", show)
-                    if not drawn["isError"] and self.show is show:
+                    if drawn["isError"] and self.show is show:  # a file with the right form and something wrong inside
+                        self.open(None)
+                        self.say("Storm Desk", UNREADABLE)
+                    elif self.show is show:
                         self.main, self.revision, self.clock = drawn["structuredContent"]["view"], incident["revision"], incident["clock"]
                         self.event += 1
                 if self.show is show:
@@ -170,6 +228,9 @@ class Desk:
                     "messages": self.messages[:-21:-1],  # the newest first, so that the box for typing stays in view
                     "steps": self.steps[:-31:-1],
                     "running": self.running,
+                    "ai": bool(self.model),
+                    "saved": self.saved.get("incidents", []),
+                    "damaged": self.saved.get("damaged_files", []),
                     "received": len(self.received) + 3,
                     "packs": tree(self.incident_now if self.show else None, self.received, self.used),
                 },
@@ -187,8 +248,7 @@ class Desk:
             raise Refused("Write something first.")
         if len(text) > MAX_TEXT:
             raise Refused(f"This has {len(text)} characters. Please use at most {MAX_TEXT}.")
-        if self.running:
-            raise Refused(WAIT)
+        self.free()
         self.say("You", text)
         if not self.model:
             self.say("Storm Desk", "There is no Gemini key, so the duty officer cannot answer.")
@@ -207,6 +267,8 @@ class Desk:
             self.event += 1
 
         def shown(args: dict) -> None:
+            if self.leader and args["incident_id"] != self.incident:
+                return  # the observer page stays with the coordinator's incident
             if self.show and self.show["incident_id"] != args["incident_id"]:
                 self.looking_at = ""
             self.show, self.main, self.revision, self.incident = args, None, None, args["incident_id"]
@@ -227,7 +289,7 @@ class Desk:
             print(f"{type(e).__name__} during a run", file=sys.stderr)
             answer = "Something went wrong on this computer, so I stopped. The terminal shows what it was."
         if self.incident and (self.show is None or self.show["incident_id"] != self.incident):  # the AI ended before it showed its work
-            shown({"incident_id": self.incident, "headline": "This is what was saved so far", "panels": list(EVERY_PANEL)})
+            self.open(self.incident, "This is what was saved so far")
         self.task = None
         self.say("Duty officer", answer)
 
@@ -283,8 +345,9 @@ HOST_POLICY = "default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'n
 APP_POLICY = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; worker-src blob:; form-action 'none'; frame-ancestors 'self'"
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Storm Desk</title>
-<style>html,body{margin:0;height:100%}iframe{display:block;border:0;width:100%;height:100%}</style></head>
-<body><iframe id="app" title="Storm Desk" sandbox="allow-scripts allow-forms"></iframe>
+<style>html,body{margin:0;height:100%}iframe{display:block;border:0;width:100%;height:100%}
+#wait{position:absolute;margin:40px;font:16px system-ui,sans-serif}</style></head>
+<body><p id="wait" role="status">Storm Desk is loading.<noscript> It needs JavaScript.</noscript></p><iframe id="app" title="Storm Desk" sandbox="allow-scripts allow-forms"></iframe>
 <script type="application/json" id="page">PAGE_DATA</script><script type="module" src="/host.js"></script></body></html>"""
 
 
@@ -355,7 +418,7 @@ def create_app(data: Path, logs: Path, model=None, key: str = "") -> Starlette:
         async with desk_server(data) as (clients, tokens):
             hide = [key, *tokens]
             desks["coordinator"] = Desk("coordinator", clients["coordinator"], clients["agent"], model, logs, hide)
-            desks["observer"] = Desk("observer", clients["observer"], clients["observer"], model, logs, hide)
+            desks["observer"] = Desk("observer", clients["observer"], clients["observer"], model, logs, hide, desks["coordinator"])
             app.state.desks, app.state.clients = desks, clients
             yield
             for d in desks.values():

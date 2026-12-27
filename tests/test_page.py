@@ -6,11 +6,12 @@ import time
 from types import SimpleNamespace
 
 import pytest
-from conftest import FIRST  # also puts the project on the path
+from conftest import FIRST, ROOT  # also puts the project on the path
 from fastmcp import Client
 from scripted import Scripted
 from starlette.testclient import TestClient
 
+import desk_server
 import panels
 import studio
 
@@ -113,7 +114,7 @@ def test_the_observer_page_is_refused_by_the_server(web, opened):
         },
         page="/observer",
     ).json()
-    assert r["isError"] and r["content"][0]["text"].startswith("READ_ONLY: ")
+    assert r["isError"] and r["content"][0]["text"] == studio.PLAIN["READ_ONLY"]
 
 
 def test_other_websites_cannot_use_the_page(web):
@@ -173,7 +174,7 @@ def buttons(view, found=None):
     found = {} if found is None else found
     if isinstance(view, dict):
         if view.get("type") == "Button":
-            found[view["label"]] = view
+            found["Next day" if "Next day" in view["label"] else view["label"]] = view
         for v in view.values():
             buttons(v, found)
     elif isinstance(view, list):
@@ -185,7 +186,7 @@ def buttons(view, found=None):
 def press(web, label):
     """What the browser does: send exactly what stands in the button. Returns the new buttons and the new text."""
     action = buttons(poll(web)["main"])[label]["onClick"]
-    action = action[0] if isinstance(action, list) else action
+    action = next(a for a in (action if isinstance(action, list) else [action]) if a["action"] == "toolCall")
     args = {k: "Too few from Chalakudy" if v == "{{ reason }}" else v for k, v in action["arguments"].items()}
     r = post(web, "/ui/tool", {"name": action["tool"], "arguments": args}).json()
     assert not r["isError"], r
@@ -413,6 +414,47 @@ def test_the_tools_tab_says_what_is_open_and_what_the_ai_has_found(flood):
     assert "get_river_flow, found" in text and "get_rainfall, used" in text and "rank_flood_places, not found yet" in text
 
 
+def test_the_observer_page_follows_the_coordinator(web, opened):
+    here, there = poll(web)["desk"], poll(web, page="/observer")
+    assert there["desk"]["incident_id"] == here["incident_id"] and there["desk"]["revision"] == here["revision"]
+    assert "Next day" not in buttons(there["main"]) and not every(there["main"], "Select")
+    go = {"name": "open_incident", "arguments": {"incident_id": None}}
+    assert post(web, "/ui/tool", go, "/observer").status_code == 409 and poll(web, page="/observer")["main"]  # it cannot walk away
+    post(web, "/ui/tool", go)
+    assert poll(web)["main"] is None and poll(web, page="/observer")["main"] is None
+
+
+def test_a_saved_incident_can_be_opened_again(web, opened):
+    """As after a restart: the conversation is gone, the incidents are not."""
+    post(web, "/ui/tool", {"name": "open_incident", "arguments": {"incident_id": None}})
+    (web.folder / "incidents" / "broken-00000000.json").write_text("{")
+    seen = poll(web)["desk"]
+    assert opened["desk"]["incident_id"] in [i["id"] for i in seen["saved"]] and seen["damaged"] == ["broken-00000000.json"]
+    assert poll(web, seen=seen["event"]) == {"event": seen["event"]}  # the list alone is not news
+    post(web, "/ui/tool", {"name": "open_incident", "arguments": {"incident_id": opened["desk"]["incident_id"]}})
+    seen = poll(web)
+    assert "Kerala floods" in str(seen["main"]) and seen["desk"]["incident_id"] == opened["desk"]["incident_id"]
+    (web.folder / "incidents" / "broken-00000000.json").unlink()
+
+
+def test_a_refused_click_gets_a_plain_sentence(web, opened):
+    old = {"incident_id": opened["desk"]["incident_id"], "base_revision": 1, "place": "alappuzha", "report": "x"}
+    r = post(web, "/ui/tool", {"name": "record_field_report", "arguments": old}).json()
+    assert r["isError"] and r["content"][0]["text"] == studio.PLAIN["CHANGED_MEANWHILE"]
+
+
+def test_the_plain_sentences_belong_to_real_codes_and_name_no_tool():
+    """The person has buttons, not tools."""
+    source = "".join((ROOT / f"{name}.py").read_text(encoding="utf-8") for name in ("desk_server", "store", "sources"))
+    assert all(f'"{code}: ' in source for code in studio.PLAIN)
+    assert not [s for s in studio.PLAIN.values() if any(tool in s for tool in desk_server.RULES)]
+
+
+def test_without_a_key_the_page_says_so_before_anyone_writes(tmp_path):
+    with TestClient(studio.create_app(tmp_path / "incidents", tmp_path / "logs"), base_url="http://127.0.0.1") as web:
+        assert poll(web)["desk"]["ai"] is False and poll(web)["desk"]["saved"] == []
+
+
 class Server:
     """A stand-in for the MCP server. `during` runs while poll_desk is waiting."""
 
@@ -456,6 +498,62 @@ def test_a_deleted_incident_leaves_nothing_behind(tmp_path):
     news = asyncio.run(desk.news({"seen": -1, "item": "aluva"}))
     assert news["main"] is None and news["desk"]["incident_id"] is None and news["desk"]["clock"] == "" and "detail" not in news
     assert desk.looking_at == "" and news["desk"]["messages"][0]["text"] == "This incident was deleted."
+
+
+def test_the_observer_page_stays_with_the_coordinators_incident(tmp_path, monkeypatch):
+    server, leader = a_desk(tmp_path)
+    leader.show = {"incident_id": "a", "headline": "", "panels": ["numbers"]}
+    follower = studio.Desk("observer", server, server, object(), tmp_path, [], leader)
+    heard = []
+
+    async def wanders(client, model, text, log, about, shown, touched):
+        heard.append(about)
+        shown({"incident_id": "b", "headline": "x", "panels": ["numbers"]})
+        return "ok"
+
+    monkeypatch.setattr(studio.agent, "run_agent", wanders)
+
+    async def go():
+        assert (await follower.news({"seen": -1}))["desk"]["incident_id"] == "a"
+        follower.looking_at = "The user is looking at aluva."
+        await follower.message("show me the other one")
+        await follower.task
+        assert (await follower.news({"seen": -1}))["desk"]["incident_id"] == "a"
+        leader.open("b")
+        assert (await follower.news({"seen": -1}))["main"] == "open_dashboard b"
+        await follower.message("what is this?")
+        await follower.task
+
+    asyncio.run(go())
+    assert "The open incident is a. The user is looking at aluva." in heard[0]
+    assert heard[1].startswith("The open incident is b.") and "aluva" not in heard[1]
+
+
+def test_nothing_else_happens_while_the_clock_moves(tmp_path):
+    """Otherwise the page could open another incident, and then tell the AI that the clock of that one has moved."""
+    server, desk = a_desk(tmp_path)
+
+    async def go():
+        moving, answered = asyncio.Event(), server.call_tool
+
+        async def slow(name, args, raise_on_error):
+            if name == "advance_clock":
+                await moving.wait()
+            return await answered(name, args, raise_on_error)
+
+        server.call_tool = slow
+        click = asyncio.create_task(desk.tool("advance_clock", {"incident_id": "a"}))
+        await asyncio.sleep(0)
+        for other in (desk.tool("open_incident", {"incident_id": "b"}), desk.tool("decide", {"incident_id": "a"}), desk.message("hello")):
+            with pytest.raises(studio.Refused, match="still being worked on"):
+                await other
+        assert not (await desk.tool("show_panel", {"incident_id": "a"}))["isError"]
+        moving.set()
+        assert not (await click)["isError"] and desk.show == {"incident_id": "a"}
+        await desk.tool("open_incident", {"incident_id": "b"})
+        assert desk.show["incident_id"] == "b"
+
+    asyncio.run(go())
 
 
 def test_a_run_that_breaks_still_ends_with_a_sentence(tmp_path, monkeypatch):

@@ -787,8 +787,8 @@ def desk_home() -> Any:
 
 @tool(page=True, incident_id=AN_ID)
 def poll_desk(incident_id: str | None = None) -> dict:
-    """The current incident for the page, or nothing."""
-    return {"incident": standing(store.load(incident_id)) if incident_id else None}
+    """The current incident for the page. Without an id: what is saved, so that the user can open one."""
+    return {"incident": standing(store.load(incident_id))} if incident_id else list_incidents()
 
 
 @tool(page=True, incident_id=AN_ID, kind="place", item="aluva")
