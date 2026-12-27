@@ -150,7 +150,7 @@ desk_server.py   MCP server over local HTTP; owns incidents, evidence, plans and
   ├─ stage.py        which tool packs are open, and why
   ├─ planning.py     capacity, checks and options (plain Python, no AI)
   ├─ store.py        incident files
-  └─ panels.py       Prefab panels
+  └─ panels.py       Prefab panels (with maps.py and theme.py)
 ```
 
 **Who owns what.** The MCP server knows incidents. `studio.py` knows the conversation, the log and the tokens. The page gets both through one poll, which `studio.py` answers by adding its own state to the server's answer.
@@ -263,9 +263,10 @@ The same idea is used for knowledge (`read_playbook` loads a short guide only wh
 |---|---|---|
 | Top bar | Title, clock, "Next day", role, "Training exercise" | The same, without "Next day" |
 | Numbers | 4 `Metric`s: places High or worse, people moved, places left out, free crews | 4 `Metric`s: magnitude, strongest shaking, further earthquakes, people in shaking 7 or more |
-| Main chart | `LineChart`: flow as % of the high level, with a constant series at 100% | `ScatterChart`: earthquakes by time and magnitude |
+| Map | `Svg` in `Pages`: people to move, people left behind, and who goes to which shelter; one drawing for each repair | None |
+| Main chart | One small `LineChart` for each river: flow as % of the high level, with the line where High starts | `ScatterChart`: earthquakes by time and magnitude |
 | Places | `DataTable` with a level `Badge` and a `Sparkline`; a click opens the place | `DataTable` with shaking and population; "no figure" where it is missing |
-| Second part | Plan board: one `Card` per crew with place, shelter, people and `Progress` | `BarChart`: people by strength of shaking |
+| Second part | Plan board: one line of a `Table` per crew with place, people and shelter | `BarChart`: people by strength of shaking |
 | Repair | The options, one at a time, switched on the page. Always shown while the chosen plan has a conflict. | None |
 | Approval | A `Dialog` with everything that is approved | The same, for a deletion |
 | Detail | A place, or a gap | City |
@@ -275,7 +276,7 @@ The same idea is used for knowledge (`read_playbook` loads a short guide only wh
 
 After "Next day", the main area shows the options, for example "Move the most people", "Leave no place out" and "Finish as many places as possible".
 
-1. **Select one.** The numbers, the bars per place and the crews change at once, marked "Preview, not saved". People left behind are named first: "Kottayam: 0 of 150".
+1. **Select one.** The map and the crews change at once, marked "Preview, not saved". Each option names who is left behind: "Leaves all 800 in Aluva".
 2. **Ask.** "Explain this trade-off" sends the AI the selected option (`SendMessage`).
 3. **Use it.** `CallTool(apply_repair)` saves it as a new plan.
 4. **Submit and approve**, without leaving the screen.
@@ -287,7 +288,7 @@ After "Next day", the main area shows the options, for example "Move the most pe
 | Click a place | `CallTool(show_panel)` fills the detail area; `UpdateContext` tells the AI what you are looking at |
 | Give a crew another place with `Select` | `CallTool(assign_crew)`; the plan is checked and the numbers change |
 | Press "Next day" | `CallTool(advance_clock)`, then `SendMessage` to the AI |
-| Move the slider "Treat as High from … %" | A preview in the chart and table. It is not saved. |
+| Move the slider "What if High started at … %" | A preview in the charts and the table. It is not saved. |
 | Fill in a gap | `Form` with the report; `CallTool(record_field_report)` |
 | Compare plans | `BarChart` per place and a table, in the plan card; "Choose this one" calls `CallTool(choose_plan)` |
 | Press "Submit for approval" | `CallTool(submit_plan)`; the approval opens in a `Dialog` |
@@ -512,6 +513,18 @@ Two advisors reviewed it before the commit. Fixed because of them: an old headli
 - **Polish.** Enter sends a request and a field report. On a narrow screen the page is one column and nothing is cut off, except that the table of places scrolls sideways.
 
 **Step 8, on 27 December 2026.** README and logs are finished. The video is still open: it follows after a last polish of the page.
+
+**The last polish of the page, built on 27 December 2026.** Two looks were drawn first; the one with the map was chosen.
+
+- **The map** is one `Svg` for each repair, all sent at once. The list, the map and the crews share the name of the choice, so one click switches them without a call. It replaces the bars for each place. The coast is drawn by hand from a few points, and the page says so.
+- **Each crew has its own colour**, the same on the map and in the lists, and its name and number of people stand on its line. An arrowhead at the shelter shows the direction. The reserve is dashed as well. A line keeps off the sea where it can. It never crosses a place or shelter that it does not belong to, and a name never covers a place, a shelter or another name; a test measures that for the repairs and for other plans.
+- **Magenta means danger or people left behind**, and nothing else. Each place also says it in words.
+- **All colours and typefaces are in `theme.py`.** A test fails if a panel brings its own.
+- **Each river has its own small chart** with the same scale. The slider moves the line in all of them.
+- **The typeface travels with the page** (about 90 KB), because the page has no network.
+- The earthquake has the same look, but no map: for it we have no plan to draw, only a ranking.
+
+An advisor reviewed it before the commit. Fixed because of that: two lines ran across shelters that they had nothing to do with, one of them the closed shelter in Aluva. A second review found names on top of each other when several crews go to one place. A third one looked at the pictures only: a line ran over the sea as if the boat went that way, and the name of a short line stood between two places.
 
 **If 0a fails:** use FastMCP's own approach, a browser MCP client behind a local proxy, with the versions it pins (`fastmcp/cli/apps_dev.py`).
 

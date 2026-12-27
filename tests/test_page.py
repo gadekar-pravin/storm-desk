@@ -1,9 +1,13 @@
 """Gates 0a and 0b without a browser: what the page may do, and what it is told. The AI is a scripted stand-in."""
 
 import asyncio
+import random
 import re
 import time
+from itertools import combinations
+from math import dist
 from types import SimpleNamespace
+from xml.etree import ElementTree
 
 import pytest
 from conftest import FIRST, ROOT  # also puts the project on the path
@@ -12,9 +16,13 @@ from scripted import Scripted
 from starlette.testclient import TestClient
 
 import desk_server
+import maps
 import panels
+import planning
 import stage
+import store
 import studio
+from theme import DANGER
 
 
 @pytest.fixture(scope="module")
@@ -318,16 +326,24 @@ def broken(flood):
 def test_a_broken_plan_brings_its_repairs_and_each_button_saves_what_was_previewed(desk, broken):
     """The AI asked for the numbers only."""
     view = shown(desk, "coordinator", broken.id, "numbers")
-    pages = every(view, "Page")
-    assert every(view, "RadioGroup")[0]["name"] == panels.own("pick", broken.id, 4)
+    group, (maps_, details) = every(view, "RadioGroup")[0], every(view, "Pages")
+    assert group["name"] == maps_["name"] == details["name"] == panels.own("pick", broken.id, 4)  # one click switches all of them
+    assert group["value"] == maps_["value"] == details["value"] == "most-people"
+    pages = every(details, "Page")
     assert [p["value"] for p in pages] == ["most-people", "no-place-left-out", "finish-places"]
-    for page, moved, left_out in zip(pages, ("1,686", "1,352", "1,290"), ("1", "0", "1"), strict=True):
-        metrics = {m["label"]: m["value"] for m in every(page, "Metric")}
-        assert metrics["People moved (simulated)"] == f"{moved} of 2,090" and metrics["Places left out"] == left_out
-        assert "Preview, not saved" in str(page) and "Who is left behind" in str(page)
+    said = [
+        "Move the most people\nMoves 1,686 of 2,090. Leaves 254 in Aluva and all 150 in Kottayam.",
+        "Leave no place out\nMoves 1,352 of 2,090. Leaves 484 in Chalakudy and 254 in Aluva.",
+        "Finish as many places as possible\nMoves 1,290 of 2,090. Leaves all 800 in Aluva.",
+    ]
+    assert [(r["option"], r["label"]) for r in every(group, "Radio")] == [(p["value"], s) for p, s in zip(pages, said, strict=True)]
+    for page, drawn, moved in zip(pages, every(maps_, "Page"), (1686, 1352, 1290), strict=True):
+        assert "Preview, not saved" in str(page) and drawn["value"] == page["value"]
         assert buttons(page)["Use this repair"]["onClick"]["arguments"]["option"] == page["value"]
-        chart = every(page, "BarChart")[0]["data"]
-        assert f"{sum(row['moved'] for row in chart):,}" == moved and sum(row["moved"] + row["left"] for row in chart) == 2090
+        svg = every(drawn, "Svg")[0]["content"]
+        told = [(int(a), int(b)) for a, b in re.findall(r"(\d+) of (\d+) moved", svg)]
+        assert sum(a for a, _ in told) == moved and sum(b for _, b in told) == 2090
+        assert [int(n) for n in re.findall(r">(\d+) left behind<", svg)] == [b - a for a, b in told if a < b]
     sent = buttons(pages[1])["Use this repair"]["onClick"]
     ok, saved = desk("coordinator", sent["tool"], **sent["arguments"])
     assert ok and saved["plan"]["name"] == "Leave no place out" and sum(a["people"] for a in saved["plan"]["actions"]) == 1352
@@ -335,8 +351,101 @@ def test_a_broken_plan_brings_its_repairs_and_each_button_saves_what_was_preview
         assert f"{a['people']} people to the shelter in {a['shelter'].capitalize()}" in str(pages[1])
     after = shown(desk, "coordinator", broken.id, "numbers")
     assert "Ways to repair" not in str(after)  # nothing is broken any more, and the AI did not ask for it
-    assert "This is the current plan" in str(shown(desk, "coordinator", broken.id, "repair"))
+    again = shown(desk, "coordinator", broken.id, "repair")
+    assert {x["value"] for kind in ("RadioGroup", "Pages") for x in every(again, kind)} == {
+        "no-place-left-out"
+    }  # what was saved stays selected
+    now = [p for p in every(again, "Page") if p["value"] == "no-place-left-out"]
+    assert "This is the plan that is saved." in str(now[0]) and "This is the current plan" in str(now[1])
+    assert "Submit for approval" in buttons(now[1]) and "Use this repair" not in buttons(now[1])
     assert "Use this repair" not in buttons(shown(desk, "observer", broken.id, "repair"))
+
+
+def test_the_map_shows_the_plan_that_is_saved(desk, flood):
+    """Drawn as data and never as something that runs: the renderer cleans it too, but nothing should be left for it to do."""
+
+    def svg():
+        return every(shown(desk, "observer", flood.id, "places"), "Svg")[0]["content"]
+
+    flood.step("rank_flood_places")
+    before = svg()
+    assert ">400 to move<" in before and "left behind" not in before and "<path d=" in before
+    assert ">Alappuzha<" in before and ">cannot be judged<" in before and "stroke-dasharray" in before
+    flood.step("create_plan", name="<script>x</script>", actions=FIRST)
+    assert "all moved" in svg() and "script" not in svg() and "to move" not in svg()
+    assert ElementTree.fromstring(svg()).tag == "svg"  # noqa: S314 (our own drawing)
+    flood.step("advance_clock", role="coordinator")
+    assert ">254 left behind<" in svg() and svg().count("l14 14") == 1  # the first repair; only the shelter in Aluva is crossed out
+    assert "A preview of the selected repair. It is not saved." in str(shown(desk, "observer", flood.id, "places"))
+
+
+def test_every_colour_and_typeface_comes_from_the_theme(desk, broken):
+    """A chart without its own colour would get one that the renderer picks."""
+    for file in ("panels.py", "maps.py", "studio.py"):
+        code = (ROOT / file).read_text(encoding="utf-8")
+        assert not re.findall(r"#[0-9a-fA-F]{6}\b|#[0-9a-fA-F]{3}\b|(?:bg|text|border|fill|stroke)-[a-z]+-\d{2,3}\b", code), file
+        assert not re.findall(r"font-family|sans-serif", code), file
+    broken.step("apply_repair", option="most-people")
+    views = [shown(desk, "coordinator", broken.id, "chart", "places", "plan", "repair")]
+    views += [desk("coordinator", "show_panel", incident_id=broken.id, kind="place", item=x)[1]["view"] for x in ("aluva", "alappuzha")]
+    for chart in (c for v in views for kind in ("LineChart", "BarChart") for c in every(v, kind)):
+        assert all(s.get("color") for s in chart["series"]), chart["ariaLabel"]
+
+
+def test_each_crew_has_one_colour_on_the_map_and_in_its_list(desk, broken):
+    view = shown(desk, "coordinator", broken.id, "repair")
+    swatch = {}
+    for row in every(view, "TableRow"):
+        for svg, text in zip(every(row, "Svg"), every(row, "Text"), strict=False):
+            swatch.setdefault(text["content"], set()).add(re.search(r'stroke="(#\w+)"', svg["content"])[1])
+    assert set(swatch) == {"Boat 1", "Boat 2", "Boat 3", "Boat 4", "Reserve"} and all(len(c) == 1 for c in swatch.values())
+    colours = {crew: min(c) for crew, c in swatch.items()}
+    assert len(set(colours.values())) == 5 and DANGER not in colours.values()
+    for svg in (x["content"] for x in every(view, "Svg") if "Map." in x["content"]):
+        tags = re.findall(r'stroke="(#\w+)" stroke-width="2"/><text[^>]*>([\w ]+): (\d+)<', svg)
+        assert {crew: colour for colour, crew, _ in tags} == colours
+        assert sum(int(n) for *_, n in tags) == sum(int(n) for n in re.findall(r"(\d+) of \d+ moved", svg))
+
+
+def faults(svg):
+    """What is wrong in a drawing: a line across a place or shelter that it does not belong to, or a tag over one of them or over another tag."""
+    circles = [tuple(map(float, c)) for c in re.findall(r'<circle cx="([\d.]+)" cy="([\d.]+)" r="([\d.]+)"', svg)]
+    squares = [(float(x) + 7, float(y) + 7, 7.0) for x, y in re.findall(r'<rect x="([\d.]+)" y="([\d.]+)" width="14"', svg)]
+    paths = re.findall(r'd="M([\d.]+) ([\d.]+) Q(-?[\d.]+) (-?[\d.]+) ([\d.]+) ([\d.]+)" stroke="#\w+" stroke-width="([\d.]+)"', svg)
+    points = [tuple(map(float, p)) for p in re.findall(r'<path d="M([\d.]+) ([\d.]+) L[\d. ]+ L[\d. ]+ Z" fill="#\w+"/>', svg)]
+    tags = [tuple(map(float, b)) for b in re.findall(r'<rect x="(-?[\d.]+)" y="(-?[\d.]+)" width="([\d.]+)" height="20"', svg)]
+    found = (
+        []
+        if len(squares) == 4 and len(set(paths)) == len(paths) == len(tags) == len(points)
+        else [(len(squares), len(paths), len(tags), len(points))]
+    )
+    for path, point in zip(paths, points, strict=False):
+        ax, ay, mx, my, bx, by, wide = map(float, path)
+        goal = min(squares, key=lambda s: dist(s, (*point, 7.0)))
+        found += [("arrow", point, goal)] * (not 8 < dist(goal, (*point, 7.0)) < 13.5)
+        others = [s for s in circles + squares if s[:2] != (ax, ay) and s != goal]
+        for t in (n / 100 for n in range(101)):
+            x, y = ((1 - t) ** 2 * a + 2 * t * (1 - t) * m + t**2 * b for a, m, b in ((ax, mx, bx), (ay, my, by)))
+            found += [("line", path, o) for o in others if ((x - o[0]) ** 2 + (y - o[1]) ** 2) ** 0.5 <= o[2] + wide / 2]
+    for x, y, w in tags:
+        found += [("tag", (x, y), o) for o in circles + squares if x - o[2] < o[0] < x + w + o[2] and y - o[2] < o[1] < y + 20 + o[2]]
+        found += [("edge", (x, y))] * (x < 0 or y < 0 or x + w > maps.WIDTH or y + 20 > maps.HEIGHT)
+    return found + [("tags", a, b) for a, b in combinations(tags, 2) if abs(a[1] - b[1]) < 20 and a[0] < b[0] + b[2] and b[0] < a[0] + a[2]]
+
+
+def test_the_map_is_readable_for_the_repairs_and_for_any_plan_that_a_user_can_make(desk, broken):
+    """Else a good repair looks as if it used the closed shelter in Aluva, or a number is hidden."""
+    drawings = [x["content"] for x in every(shown(desk, "observer", broken.id, "repair"), "Svg") if "Map." in x["content"]]
+    assert len(drawings) == 3 and not any(faults(svg) for svg in drawings)
+    i, pick = store.read(desk.server.data / f"{broken.id}.json"), random.Random(4)  # noqa: S311 (not a secret)
+    crews, places_ = [list(x) for x in (planning.capacity(i["scenario"]), planning.needs(i))]
+    tasks = [[(c, pick.choice([None, *places_])) for c in crews] for _ in range(40)]
+    tasks += [
+        list(zip(crews, x, strict=True)) for x in ((None, "chalakudy", "aluva", "aluva", "aluva"), (None, None, "aluva", None, "aluva"))
+    ]
+    for task in tasks:
+        svg = maps.draw(i, planning.fill(i, [{"crew": c, "place": p} for c, p in task if p]))
+        assert not faults(svg), task
 
 
 def test_a_crew_gets_another_place_from_its_list(desk, broken):

@@ -28,6 +28,7 @@ from starlette.routing import Route
 
 import agent
 import stage
+import theme
 
 HERE = Path(__file__).parent
 ROLES = ("observer", "agent", "coordinator")
@@ -347,13 +348,13 @@ async def desk_server(data: Path):
 
 
 # ---------- the web server ----------
-HOST_POLICY = "default-src 'self'; style-src 'unsafe-inline'; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
+HOST_POLICY = "default-src 'self'; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'none'; form-action 'none'; base-uri 'none'"
 # The app runs in a sandbox of its own: no cookies, no storage, no network. Everything goes through the host page.
 APP_POLICY = "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; worker-src blob:; form-action 'none'; frame-ancestors 'self'"
 PAGE = """<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Storm Desk</title>
 <style>html,body{margin:0;height:100%}iframe{display:block;border:0;width:100%;height:100%}
-#wait{position:absolute;margin:40px;font:16px system-ui,sans-serif}</style></head>
+#wait{position:absolute;margin:40px;}LOADING_LOOK</style></head>
 <body><p id="wait" role="status">Storm Desk is loading.<noscript> It needs JavaScript.</noscript></p><iframe id="app" title="Storm Desk" sandbox="allow-scripts allow-forms"></iframe>
 <script type="application/json" id="page">PAGE_DATA</script><script type="module" src="/host.js"></script></body></html>"""
 
@@ -409,7 +410,8 @@ def create_app(data: Path, logs: Path, model=None, key: str = "") -> Starlette:
             home = await desk.call("desk_home", {})
             safe = json.dumps({"key": desk.key, "home": home}).replace("<", "\\u003c")
             return HTMLResponse(
-                PAGE.replace("PAGE_DATA", safe), headers={"Cache-Control": "no-store", "Content-Security-Policy": HOST_POLICY}
+                PAGE.replace("LOADING_LOOK", theme.LOADING).replace("PAGE_DATA", safe),
+                headers={"Cache-Control": "no-store", "Content-Security-Policy": HOST_POLICY},
             )
 
         return endpoint

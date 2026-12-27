@@ -36,9 +36,10 @@ Without the page: `uv run python live.py "Kerala, 14 August 2018: ..."`. `GEMINI
 
 ## What the page can do
 
-- **Try out a repair** before anything is saved: the numbers, the bars and the crews of each option change at once.
-- **Give a crew another place** from a list. The plan is checked again, and conflicts appear in the plan.
-- **Move the line** from which a river counts as High, as a preview.
+- **See the plan on a map**: how many people each place has to move, who is left behind, and which boat takes whom to which shelter.
+- **Try out a repair** before anything is saved: the map, the people left behind and the crews of each option change at once.
+- **Give a crew another place** from a list. The plan is checked again, and conflicts appear under the headline.
+- **Move the line** from which a river counts as High, as a preview in the small river charts and the table.
 - **Open a place** to see its river, its rain and what the plan sends there. For a place that cannot be judged: what is known nearby, and a form for a report from the field.
 - **Ask the duty officer** from a button. It knows which place you are looking at.
 - **Approve, decline or delete** in a dialog that shows everything the decision is about.
@@ -91,7 +92,7 @@ HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and th
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-7/tests.txt`](logs/step-7/tests.txt).
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-map/tests.txt`](logs/step-map/tests.txt).
 
 Complete runs with Gemini, with every model call, tool call and answer:
 
@@ -115,15 +116,16 @@ The other folders are from earlier build steps.
 | `sources.py`, `evidence.py` | Asking and checking the sources; levels and gaps |
 | `planning.py` | Capacity, checks, and the search for the best repairs |
 | `store.py` | The incident files |
-| `panels.py` | The dashboard |
+| `panels.py`, `maps.py`, `theme.py` | The dashboard; the map of a flood; colours and type |
 | `agent.py`, `studio.py`, `live.py` | The agent; the web page; one request in the terminal |
 | `scenarios/`, `recorded/`, `playbooks/` | The two exercises, the recorded copies of the sources, and the rules the AI can read |
 | `scripts/` | Recording the sources again; the token comparison |
 | `host/`, `static/host.js` | The small page that hosts the Prefab app: its source, and the built file. Node is needed only to build it again. |
+| `static/fonts/` | The typeface Barlow, under the SIL Open Font License (`LICENSE.txt` there). `npm run fonts` in `host/` copies it again. |
 | `tests/` | All tests, and a scripted stand-in for Gemini (`tests/scripted.py`) to try the page without a key |
 | `mockup.html` | The first sketch of the page; not used by the app |
 | `SPEC.md` | The design, what was checked, and the known limits |
 
 ## Known limits
 
-River flow comes from a model with cells of about 5 km, not from gauges, and "high" is our own definition.
+The coast on the map is a sketch, and a line there says who goes to which shelter, not which way. River flow comes from a model with cells of about 5 km, not from gauges, and "high" is our own definition.

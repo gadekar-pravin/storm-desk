@@ -10,6 +10,14 @@
   "clock": "2018-08-14",
   "next_clock": "2018-08-15",
   "first_day": "2018-08-09",
+  "map": {
+    "note": "The coast is a sketch, drawn by hand from a few points [longitude, latitude].",
+    "west": 75.95,
+    "north": 10.7,
+    "coast": [[75.96, 10.7], [76.0, 10.58], [76.08, 10.4], [76.155, 10.2], [76.236, 9.964], [76.286, 9.68], [76.314, 9.49], [76.386, 9.31], [76.44, 9.15], [76.533, 8.986], [76.564, 8.926]],
+    "sea": {"name": "Arabian Sea", "at": [76.17, 9.12]},
+    "labels": {"thrissur": "above", "alappuzha": "left", "chalakudy": "corner", "kochi": "left", "idukki": "above", "kottayam": "below"}
+  },
   "history": [
     "1998-01-01",
     "2017-12-31"

@@ -4,12 +4,15 @@
   "type": "module",
   "description": "Builds host.js: the small page that lets Prefab talk to our MCP server.",
   "scripts": {
-    "build": "esbuild src/host.js --bundle --format=esm --target=es2022 --minify --legal-comments=eof --outfile=../static/host.js"
+    "build": "esbuild src/host.js --bundle --format=esm --target=es2022 --minify --legal-comments=eof --outfile=../static/host.js",
+    "fonts": "cp node_modules/@fontsource/barlow/files/barlow-latin-400-normal.woff2 node_modules/@fontsource/barlow/files/barlow-latin-500-normal.woff2 node_modules/@fontsource/barlow/files/barlow-latin-600-normal.woff2 node_modules/@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-600-normal.woff2 ../static/fonts/"
   },
   "dependencies": {
     "@modelcontextprotocol/ext-apps": "2.2.0"
   },
   "devDependencies": {
+    "@fontsource/barlow": "6.0.1",
+    "@fontsource/barlow-semi-condensed": "6.0.1",
     "esbuild": "0.28.2"
   }
 }
