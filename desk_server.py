@@ -551,7 +551,7 @@ def record_field_report(
     incident_id: Id,
     base_revision: Revision,
     place: Annotated[str, Field(max_length=40)],
-    report: Annotated[str, Field(description="Only what the user said, in their words", min_length=3, max_length=300)],
+    report: Annotated[str, Field(description="Only what the user said, in their words", min_length=3, pattern=r"\S", max_length=300)],
 ) -> dict:
     """Record a field report that the user gave for a gap, a place that cannot be judged. Never invent one."""
     with store.change(incident_id, base_revision, who()[0], f"recorded a field report for {place}") as i:
@@ -600,7 +600,7 @@ def next_id(i: dict) -> str:
 def create_plan(
     incident_id: Id,
     base_revision: Revision,
-    name: Annotated[str, Field(max_length=60)],
+    name: Annotated[str, Field(pattern=r"\S", max_length=60)],
     actions: Annotated[
         list[Task],
         Field(
@@ -753,6 +753,10 @@ def submit_plan(
         plan = set_plan(i, stage.chosen(i))  # checked once more, in case the file is older than a rule
         if plan["conflicts"]:
             raise has_conflicts(plan)
+        if (done := standing(i)["released"]) and done["up_to_date"]:
+            raise ToolError(
+                f"ALREADY_APPROVED: Plan {plan['id']} is approved, and nothing changed since. Nothing was submitted. Tell the user that it is released."
+            )
         i["request"] = request(i, "release", reason)
     return short(i) | {
         "status": "waiting for the coordinator's decision. Nothing is released yet.",

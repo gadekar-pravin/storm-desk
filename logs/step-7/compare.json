@@ -1,0 +1,36 @@
+{
+  "model": "gemini-3.8-flash",
+  "prompt": "Kerala, 14 August 2018: the rivers are rising after days of heavy rain. Open an incident, find out which places are in danger, save a response plan, and show me the dashboard.",
+  "runs": [
+    {
+      "way": "search",
+      "definitions up front": 3,
+      "characters of definitions": 2027,
+      "model calls": 10,
+      "tool calls": 9,
+      "refused": 0,
+      "tokens in, first call": 1138,
+      "tokens in, all calls": 35924,
+      "tokens in and out": 38773,
+      "seconds": 48.05,
+      "people moved": 700,
+      "dashboard shown": true,
+      "answer": "Aluva and Chalakudy face the greatest danger with modeled river flows exceeding their high levels. I opened the incident and saved a draft response plan assigning boat-1 to move 400 people from Aluva to Aluva shelter and boat-3 to move 300 people from Chalakudy to Thrissur shelter in this exercise. Alappuzha cannot be judged because its river is too small for the model, leaving an evidence gap on its safety. The draft plan is ready on your dashboard and requires your decision on whether to submit it."
+    },
+    {
+      "way": "up-front",
+      "definitions up front": 26,
+      "characters of definitions": 13276,
+      "model calls": 9,
+      "tool calls": 9,
+      "refused": 0,
+      "tokens in, first call": 4091,
+      "tokens in, all calls": 60608,
+      "tokens in and out": 63630,
+      "seconds": 48.51,
+      "people moved": 700,
+      "dashboard shown": true,
+      "answer": "River flow models indicate high danger at Aluva and Chalakudy, where in this exercise 400 and 300 people respectively must be moved. I opened the incident, ranked the affected places, and saved draft Plan 1 assigning boat-1 to Aluva and boat-2 to Chalakudy to move all 700 simulated people without leaving anyone behind. Alappuzha remains unknown because its river is too small for the model, so a field report is needed before that location can be judged."
+    }
+  ]
+}

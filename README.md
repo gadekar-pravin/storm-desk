@@ -32,18 +32,42 @@ Without the page: `uv run python live.py "Kerala, 14 August 2018: ..."`. `GEMINI
 |---|---|
 | Internet | `get_river_flow` and `rank_flood_places` ask Open-Meteo. For earthquakes, USGS. If a source fails, a recorded copy of the same day is used and the result says so. |
 | Local file | `create_incident`, `read_incident`, `update_incident`, `delete_incident`: one JSON file for each incident in `data/incidents/` |
-| Prefab | `open_dashboard`: the AI writes the headline and chooses the panels; the numbers in the panels come from the file |
+| Prefab | `open_dashboard`: the AI writes the headline and chooses the panels; the numbers in the panels come from the file. A broken plan and its repairs, a waiting approval and every gap are always shown. |
+
+## What the page can do
+
+- **Try out a repair** before anything is saved: the numbers, the bars and the crews of each option change at once.
+- **Give a crew another place** from a list. The plan is checked again, and conflicts appear in the plan.
+- **Move the line** from which a river counts as High, as a preview.
+- **Open a place** to see its river, its rain and what the plan sends there. For a place that cannot be judged: what is known nearby, and a form for a report from the field.
+- **Ask the duty officer** from a button. It knows which place you are looking at.
+- **Approve, decline or delete** in a dialog that shows everything the decision is about.
+- **See the tools** that are open now, why the others are closed, and which ones the AI has found and used.
+
+All of it is made with Prefab components. The only script of our own is the small host page (`host/`), because an MCP app needs a host that shows it.
 
 ## The AI starts with 3 of 28 tools
 
 It sees `search_tools`, `call_tool` and `open_dashboard`. It has to find the other 25, and what it finds depends on the incident. In the main example:
 
-| `search_tools("repair the plan")` | |
+| `search_tools("repair the plan", incident_id)` | |
 |---|---|
 | 14 August | Nothing is open. "Repair is closed: the chosen plan has no conflict and no shortfall." |
 | 15 August | `suggest_repairs`, `apply_repair` |
 
 The server enforces this: a closed tool is refused also when it is called by name.
+
+What does the search cost or save? The main request, once each way, with the same recorded data:
+
+| | With search | All 26 definitions up front |
+|---|---|---|
+| Tokens read, first call | 1,138 | 4,091 |
+| Tokens read, whole run | 35,924 | 60,608 |
+| Model calls | 10 | 9 |
+| Seconds | 48 | 49 |
+| Result | plan for all 700 people saved, dashboard made | plan for all 700 people saved, dashboard made |
+
+So search needed one more step and read 41% fewer tokens. This is one pair of runs, not a statistic. Repeat it with `uv run python scripts/compare.py --logs logs/mine`.
 
 ## Who may do what
 
@@ -67,7 +91,20 @@ HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and th
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in `logs/step-6/tests.txt`. The complete runs with Gemini are in `logs/step-3/`, `logs/step-4/` and `logs/step-6/`: every model call, tool call and answer.
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-7/tests.txt`](logs/step-7/tests.txt).
+
+Complete runs with Gemini, with every model call, tool call and answer:
+
+| What to see | Log |
+|---|---|
+| One prompt that uses the internet, the local file and the Prefab dashboard | [`logs/step-4/1-main-prompt.md`](logs/step-4/1-main-prompt.md) |
+| After "Next day" the AI finds the repair tools that were closed before | [`logs/step-4/2-next-day.md`](logs/step-4/2-next-day.md) |
+| A repair is chosen and submitted; the approval is left to the person | [`logs/step-3/7-browser-repair-and-submit.md`](logs/step-3/7-browser-repair-and-submit.md) |
+| Another disaster: other tools, another dashboard | [`logs/step-6/1-earthquake-prompt.md`](logs/step-6/1-earthquake-prompt.md) |
+| The same prompt with and without the tool search | [`logs/step-7/`](logs/step-7/) |
+| A refused call, and how the AI recovers (step 0, with an early server) | [`logs/step-0/4-refused-then-recovered.md`](logs/step-0/4-refused-then-recovered.md) |
+
+The other folders are from earlier build steps.
 
 ## Files
 
@@ -80,8 +117,13 @@ The tests run without an LLM and without the internet, over real HTTP with real 
 | `store.py` | The incident files |
 | `panels.py` | The dashboard |
 | `agent.py`, `studio.py`, `live.py` | The agent; the web page; one request in the terminal |
+| `scenarios/`, `recorded/`, `playbooks/` | The two exercises, the recorded copies of the sources, and the rules the AI can read |
+| `scripts/` | Recording the sources again; the token comparison |
+| `host/`, `static/host.js` | The small page that hosts the Prefab app: its source, and the built file. Node is needed only to build it again. |
+| `tests/` | All tests, and a scripted stand-in for Gemini (`tests/scripted.py`) to try the page without a key |
+| `mockup.html` | The first sketch of the page; not used by the app |
 | `SPEC.md` | The design, what was checked, and the known limits |
 
-## Not done yet
+## Known limits
 
-The comparison of tokens with and without the tool search follows. River flow comes from a model with cells of about 5 km, not from gauges, and "high" is our own definition.
+River flow comes from a model with cells of about 5 km, not from gauges, and "high" is our own definition.

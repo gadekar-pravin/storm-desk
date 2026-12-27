@@ -10,6 +10,7 @@ import asyncio
 import contextlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import socket
@@ -53,6 +54,7 @@ PLAIN = {
     "CHANGED_MEANWHILE": "Something changed just before your click, so nothing was saved. Wait a second for the newest state, then try again.",
     "CHANGED_SINCE_SHOWN": "Something changed after this request was made, so it can no longer be approved. Nothing was done. Look at the current state, then ask for it again.",
     "ALREADY_DECIDED": "This request is no longer waiting for a decision. Nothing was changed.",
+    "ALREADY_APPROVED": "This plan is already approved, and nothing changed since.",
     "HAS_CONFLICTS": "The plan has a conflict, so it cannot be submitted. Repair it first.",
     "NOT_OPEN_YET": "This is not possible in the current state of the incident. Nothing was changed.",
     "END_OF_EXERCISE": "This is the last day of the exercise. The clock did not move.",
@@ -63,6 +65,8 @@ PLAIN = {
     "DAMAGED_FILE": "The file of this incident cannot be read. It was left as it is.",
     "BUSY": "Another change is being saved. Please try again.",
 }
+# The search shows most tools only when they are open, so the MCP client warns at every call that it does not know them.
+logging.getLogger("client").addFilter(lambda r: "not listed by server" not in r.getMessage())
 UNREADABLE = "The file of this incident cannot be read. It was left as it is."
 EVERY_PANEL = ("numbers", "repair", "plan", "chart", "places", "gaps")
 
@@ -168,6 +172,9 @@ class Desk:
                 raise Refused("This page shows what the coordinator opens.")
             self.open(args.get("incident_id") or None)
             return result({})
+        # A click in a tab that is behind. The observer page is left to the MCP server, which refuses it every change.
+        if not self.leader and (not self.show or args.get("incident_id") != self.show["incident_id"]):
+            raise Refused("Another incident is open now, so nothing was changed. Wait a second for the page to follow.")
         self.changing = True
         try:
             return plainly(await self.call(name, args))

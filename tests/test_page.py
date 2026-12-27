@@ -401,7 +401,7 @@ def test_a_gap_says_what_is_known_nearby_and_takes_a_report(desk, flood):
     flood.step("rank_flood_places")
     see = lambda role: desk(role, "show_panel", incident_id=flood.id, kind="place", item="alappuzha")[1]["view"]
     assert "does not mean that it is safe" in str(see("observer")) and "Save the report" not in buttons(see("observer"))
-    sent = buttons(see("coordinator"))["Save the report"]["onClick"]
+    sent = every(see("coordinator"), "Form")[0]["onSubmit"]
     assert desk("coordinator", sent["tool"], **(sent["arguments"] | {"report": "Water near the canal"}))[0]
     assert "Report from the coordinator, 14 August: Water near the canal" in str(see("observer"))
 
@@ -581,6 +581,8 @@ def test_nothing_else_happens_while_the_clock_moves(tmp_path):
         assert not (await click)["isError"] and desk.show == {"incident_id": "a"}
         await desk.tool("open_incident", {"incident_id": "b"})
         assert desk.show["incident_id"] == "b"
+        with pytest.raises(studio.Refused, match="Another incident is open now"):  # another tab still shows a
+            await desk.tool("advance_clock", {"incident_id": "a"})
 
     asyncio.run(go())
 

@@ -1,6 +1,6 @@
 # Storm Desk: specification
 
-**Status:** approved on 27 December 2026. Steps 0 to 6 are built and their gates hold (section 12).
+**Status:** approved on 27 December 2026. All steps are built, except for the video, and their gates hold (section 12).
 
 Facts marked *checked* were tested on 27 December 2026 against the live data sources, or with `prefab-ui` 0.22.0 and `fastmcp` 4.2.11. Section 14 lists what is not proven.
 
@@ -266,7 +266,7 @@ The same idea is used for knowledge (`read_playbook` loads a short guide only wh
 | Main chart | `LineChart`: flow as % of the high level, with a constant series at 100% | `ScatterChart`: earthquakes by time and magnitude |
 | Places | `DataTable` with a level `Badge` and a `Sparkline`; a click opens the place | `DataTable` with shaking and population; "no figure" where it is missing |
 | Second part | Plan board: one `Card` per crew with place, shelter, people and `Progress` | `BarChart`: people by strength of shaking |
-| Repair | The options, side by side. Always shown while the chosen plan has a conflict. | None |
+| Repair | The options, one at a time, switched on the page. Always shown while the chosen plan has a conflict. | None |
 | Approval | A `Dialog` with everything that is approved | The same, for a deletion |
 | Detail | A place, or a gap | City |
 | Side panel | `Tabs`: Duty officer, Tool log, Tools | The same |
@@ -288,7 +288,7 @@ After "Next day", the main area shows the options, for example "Move the most pe
 | Give a crew another place with `Select` | `CallTool(assign_crew)`; the plan is checked and the numbers change |
 | Press "Next day" | `CallTool(advance_clock)`, then `SendMessage` to the AI |
 | Move the slider "Treat as High from … %" | A preview in the chart and table. It is not saved. |
-| Fill in a gap | `Input` with the report; `CallTool(record_field_report)` |
+| Fill in a gap | `Form` with the report; `CallTool(record_field_report)` |
 | Compare plans | `BarChart` per place and a table, in the plan card; "Choose this one" calls `CallTool(choose_plan)` |
 | Press "Submit for approval" | `CallTool(submit_plan)`; the approval opens in a `Dialog` |
 | Approve or decline | `CallTool(decide)` |
@@ -356,6 +356,7 @@ These are the exact texts, as MCP tool errors. `tests/test_errors.py` produces e
 | AI tries to approve | `PERSON_NEEDED: Only the coordinator can approve. Nothing was released. Call submit_plan, then tell the user that the plan is waiting for their decision.` |
 | Unsafe shelter | `SHELTER_UNSAFE: The shelter in Aluva is in an Extreme area on 15 August. Nothing was saved. Choose Kochi, Thrissur or Kottayam, or leave the shelter out.` |
 | Submission with a conflict | `HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and the shelter in aluva is in an Extreme area. Nothing was submitted. Call suggest_repairs, then apply_repair.` |
+| Submitted again after approval | `ALREADY_APPROVED: Plan 1 is approved, and nothing changed since. Nothing was submitted. Tell the user that it is released.` |
 | Outdated approval | `CHANGED_SINCE_SHOWN: The plan or its evidence changed after this approval was shown. Nothing was released. Look at the current version and submit it again.` |
 | File changed | `CHANGED_MEANWHILE: The incident is at revision 9; you sent revision 7. Nothing was saved. Call read_incident, look at what changed, then try again.` |
 | No such scenario | `NO_SCENARIO: There is no exercise for Chennai, 2015-12-01. Nothing was created. Available: Kerala, 14 August 2018 (flood); Kathmandu, 25 April 2015 (earthquake). Ask the user which one they want.` |
@@ -440,7 +441,7 @@ Each step ends with a gate. If a gate fails, we stop and change the design, not 
 | 5 | Observer page, all error texts, failed and empty states | Every text in section 9 can be produced |
 | 6 | Earthquake pack and dashboard | The contrast prompt works, and no flood tool can be found in it |
 | 7 | Attack it, polish it, measure tokens | Reviews done, comparison published |
-| 8 | README, logs, video | Submitted |
+| 8 | README and logs. The video follows after a last polish of the page. | Submitted |
 
 **Step 0, built on 27 December 2026.** The data was canned (`stub.py`, gone since step 2); the rest is meant to stay.
 
@@ -504,6 +505,14 @@ Two advisors reviewed it before the commit. Fixed because of them: an old headli
 - **The gap is a different one.** These places are judged by their shaking; only the number of people is missing. So the page never says "cannot be judged" here, but "No population figure", and that this does not mean that nobody lives there.
 - "Strongest shaking" is 9, the maximum of the whole map. The strongest listed place is Kathmandu with 7.9.
 
+**Step 7, built on 27 December 2026.**
+
+- **The comparison** (`scripts/compare.py`, logs in `logs/step-7/`): the main prompt, once with search and once with all 26 definitions up front, with recorded data. Input tokens: 35,924 against 60,608. Model calls: 10 against 9. Time: 48 and 49 seconds. Both saved a plan that moves all 700 people and made the dashboard. Not perfectly equal: the two runs chose different evidence to read, and a few texts of the server still advise to search. The first call shows why: 1,138 against 4,091 tokens, and the definitions are sent again with every call. It is one pair, so the size of the difference is an example. Three of the ten steps were searches, so search costs steps and saves tokens. It was measured before the last change to the description of the chart panel (step 6).
+- **Attack.** 2,800 random calls with nonsense, over all tools and roles: each got a coded refusal or a valid answer, and no file broke. A shorter version with a fixed seed is a test.
+- **Polish.** Enter sends a request and a field report. On a narrow screen the page is one column and nothing is cut off, except that the table of places scrolls sideways.
+
+**Step 8, on 27 December 2026.** README and logs are finished. The video is still open: it follows after a last polish of the page.
+
 **If 0a fails:** use FastMCP's own approach, a browser MCP client behind a local proxy, with the versions it pins (`fastmcp/cli/apps_dev.py`).
 
 **If 0d needs too many calls:** when a pack opens, send its definitions in compact form with the result, instead of only its name.
@@ -531,18 +540,18 @@ Waiting time may be shortened in the video, and is marked when it is.
 
 - Open-Meteo and USGS answer without a key, and give the river and earthquake values in section 2.
 - The planning numbers, with a concrete place and shelter for every crew.
-- Roles by token over HTTP, directly and through `call_tool`; our error texts arrive unchanged; page tools can be called directly by every role.
+- Roles by token over HTTP, directly and through `call_tool`; our error texts arrive unchanged; page tools can be addressed directly by every role, and the guard decides who may run them.
 - Unlocking per connection fails over HTTP without a login.
 - The Prefab components, chart types and actions named here exist in 0.22.0.
 - Rain per UTC day: the daily values equal the sums of the 24 hourly values, for all six places on 14 and 15 August.
 - The main prompt stays within 15 model calls with the real tools: 10, 10 and 12 (step 3).
 - Our own page can host Prefab, parts update without losing input, and Gemini fills the free-form `arguments` of `call_tool` (step 0, section 12).
+- Search reads fewer tokens than all definitions up front, in one pair of runs: 35,924 against 60,608 (step 7).
 
 **Not proven**
 
-| Open question | Settled in |
-|---|---|
-| Search saves tokens in this app | Step 7 |
+- How large that difference is on average. One pair is not a statistic.
+- That the AI now shows the charts for the earthquake (step 6). The buttons and the page show them; no live run was made after the change.
 
 **Known limits**
 

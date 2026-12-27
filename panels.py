@@ -24,6 +24,7 @@ from prefab_ui.components import (
     DataTable,
     DataTableColumn,
     Dialog,
+    Form,
     Grid,
     Heading,
     Input,
@@ -150,8 +151,8 @@ def frame(coordinator: bool) -> PrefabApp:
     }
     with PrefabApp(title="Storm Desk", state=state, on_mount=look()) as app:
         with Column(gap=4, css_class="p-4"):
-            with Row(gap=3, align="center"):
-                Heading("Storm Desk", level=1)
+            with Row(gap=3, align="center", css_class="flex-wrap"):
+                Heading("Storm Desk", level=1, css_class="whitespace-nowrap")
                 Badge("Training exercise", variant="secondary")
                 Badge("Coordinator" if coordinator else "Observer, read-only", variant="outline")
                 if coordinator:
@@ -214,12 +215,10 @@ def side() -> None:
             with If("desk.running"), Row(gap=2, align="center"):
                 Badge("Working", variant="info")
                 Button("Stop", variant="outline", size="sm", on_click=CallTool("stop_run", arguments={}, on_error=SAY))
-            Input(name="words", placeholder="Ask the duty officer")
-            Button(
-                "Send",
-                disabled="{{ !words || desk.running || moving }}",
-                on_click=SendMessage("{{ words }}", on_success=SetState("words", ""), on_error=SAY),
-            )
+            # A form, so that the Enter key sends too.
+            with Form(gap=3, on_submit=SendMessage("{{ words }}", on_success=SetState("words", ""), on_error=SAY)):
+                Input(name="words", placeholder="Ask the duty officer", aria_label="Your request to the duty officer", max_length=500)
+                Button("Send", button_type="submit", disabled="{{ !words || desk.running || moving }}")
             with If("!desk.ai"):
                 Text("There is no Gemini key, so the duty officer cannot answer. Everything else works.")
             with ForEach("desk.messages"):
@@ -402,7 +401,7 @@ def reported(g: dict) -> str:
 
 
 def numbers(i: dict, _: bool) -> None:
-    with Row(gap=6):
+    with Row(gap=6, css_class="flex-wrap"):
         if i["hazard"] == "earthquake":
             quakes, impact = i["evidence"]["quakes"], i["evidence"]["impact"]
             Metric(label="Magnitude", value=str(quakes["main"]["magnitude"]))
@@ -738,7 +737,7 @@ def repair(i: dict, coordinator: bool) -> None:
                                 AlertDescription(". ".join(behind) + ".")
                         else:
                             Text("Everyone who has to be moved from the ranked places is moved.")
-                        with Row(gap=6):
+                        with Row(gap=6, css_class="flex-wrap"):
                             achieved(i, o["actions"])
                             changed = sum(where.get(c) != {a["crew"]: a["place"] for a in o["actions"]}.get(c) for c in capacities(i))
                             Metric(label="Crews with a new place", value=str(changed))
@@ -989,16 +988,20 @@ def unknown(i: dict, gap: dict, coordinator: bool) -> None:
         Text(reported(gap))
     if coordinator:
         report = own("report", i["id"], gap["place"], i["clock"])
-        Input(name=report, placeholder="What does the field report?", max_length=300)
-        Button(
-            "Save the report",
-            variant="outline",
-            size="sm",
-            disabled=f"{{{{ !{report} || desk.running }}}}",
-            on_click=CallTool(
+        with Form(
+            gap=3,
+            on_submit=CallTool(
                 "record_field_report",
                 arguments={"incident_id": i["id"], "base_revision": i["revision"], "place": gap["place"], "report": f"{{{{ {report} }}}}"},
                 on_success=[SetState(report, ""), ShowToast("Report saved. It does not close the gap.", variant="success")],
                 on_error=SAY,
             ),
-        )
+        ):
+            Input(name=report, placeholder="What does the field report?", aria_label="Report from the field", max_length=300)
+            Button(
+                "Save the report",
+                variant="outline",
+                size="sm",
+                button_type="submit",
+                disabled=f"{{{{ !{report} || desk.running || moving }}}}",
+            )

@@ -10,6 +10,8 @@ import os
 import sys
 from pathlib import Path
 
+from fastmcp.exceptions import ToolError
+
 import agent
 from studio import HERE, desk_server
 
@@ -29,8 +31,12 @@ async def run(a: argparse.Namespace, key: str) -> int:
                     print("There is no open incident, so the clock cannot move.")
                     return 1
                 about = {"incident_id": incident}
-                now = (await clients["coordinator"].call_tool("read_incident", about)).structured_content
-                await clients["coordinator"].call_tool("advance_clock", about | {"base_revision": now["revision"]})
+                try:
+                    now = (await clients["coordinator"].call_tool("read_incident", about)).structured_content
+                    await clients["coordinator"].call_tool("advance_clock", about | {"base_revision": now["revision"]})
+                except ToolError as e:
+                    print(f"The clock did not move. {e}")
+                    return 1
                 continue
             log = agent.RunLog(a.logs, [key, *tokens])
             answer = await agent.run_agent(

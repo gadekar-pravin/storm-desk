@@ -7,3 +7,4 @@ __pycache__/
 .DS_Store
 # everyday runs; the logs handed in live in named folders
 logs/run_*
+logs/mine/
