@@ -171,7 +171,7 @@ def frame(coordinator: bool) -> PrefabApp:
         "call_json": False,
         "how": False,
         "how_step": "1",
-        "how_moment": "0",
+        **how.why.STATE,
     }
     with PrefabApp(title="Storm Desk", state=state, on_mount=look(), theme=THEME) as app:
         with Column(gap=5, css_class="px-4 pb-8 sm:px-8"):

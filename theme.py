@@ -110,6 +110,24 @@ h1, h2, h3, .pf-card-title, .pf-dialog-title {{ color: {DEEP}; }}
 .chip.received {{ background: {BLUE}; color: {PAPER}; }}
 .chip.closed {{ background: none; border: 1px dashed {QUIET}; color: {QUIET}; }}
 .chip.sample {{ width: 1.5rem; height: 1rem; }}
+.walker {{ offset-distance: 100%; offset-rotate: 0deg; }}
+.piece {{ padding: 0.5rem 0.75rem; border-left: 4px solid {LINE}; }}
+.piece.now {{ border-color: {WATER}; }}
+.piece pre {{ white-space: pre-wrap; overflow-wrap: anywhere; }}
+.piece pre code {{ white-space: inherit; }}
+@media (prefers-reduced-motion: no-preference) {{  /* two names for the same walk: a new name starts it again when Play is pressed */
+  .still .walker {{ animation: walk 1.4s ease-in-out both; }}
+  .show .walker {{ animation: walk-again 1.4s ease-in-out both; }}
+  .still .arrived {{ animation: appear 0.2s 1.3s both; }}
+  .show .arrived {{ animation: appear-again 0.2s 1.3s both; }}
+  .pack.new, .show .appears {{ animation: rise 0.5s ease-out both; }}
+  .grows .pf-progress-indicator {{ transition: all 1.2s ease-out; }}
+  @keyframes walk {{ from {{ offset-distance: 0%; }} }}
+  @keyframes walk-again {{ from {{ offset-distance: 0%; }} }}
+  @keyframes appear {{ from {{ opacity: 0; }} }}
+  @keyframes appear-again {{ from {{ opacity: 0; }} }}
+  @keyframes rise {{ from {{ opacity: 0; transform: translateY(12px); }} }}
+}}
 .moments .pf-tabs-list {{ display: flex; flex-wrap: wrap; justify-content: flex-start; height: auto; }}
 .rule::after {{ content: ""; flex: 1; border-top: 1px solid {LINE}; }}
 @media (min-width: 1024px) {{

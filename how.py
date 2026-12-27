@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 from collections.abc import Callable
 from functools import cache
-from html import escape
 from pathlib import Path
 
 from prefab_ui.actions import SetState
@@ -14,8 +13,6 @@ from prefab_ui.components import (
     Button,
     Card,
     CardContent,
-    CardHeader,
-    CardTitle,
     Column,
     Div,
     Grid,
@@ -34,13 +31,18 @@ from prefab_ui.components import (
     Text,
 )
 
+import evidence
+import planning
+import sources
 import stage
-from theme import BLUE, DEEP, HAZE, INK, LINE, NARROW, PAPER, QUIET, WATER
+import why
+from theme import DEEP, HAZE
 
 HERE = Path(__file__).parent
 ALWAYS = ("search_tools", "call_tool", "open_dashboard")
 ALL = len(ALWAYS) + len(stage.PACK_OF)
 REFUSED = HERE / "logs" / "step-0" / "4-refused-then-recovered.jsonl"  # an early server; the words of this refusal are still the same
+SCENARIO = "kerala-2018"  # of the saved run
 COMPARED = HERE / "logs" / "step-7" / "compare.json"
 
 # The moments of the flood, by the revision of the incident at which they begin. 0: no incident yet.
@@ -86,6 +88,16 @@ def tool_of(e: dict) -> str:
     return e["args"].get("name", "") if e["tool"] == "call_tool" else e["tool"]
 
 
+def river(clock: str, place: str) -> dict:
+    """One river day by day, in % of its high level, from the recorded copy that the run used."""
+    about = evidence.SCENARIOS[SCENARIO]
+    high = next(p["high"] for p in about["places"] if p["id"] == place)
+    copy = json.loads(sources.copy_of(SCENARIO, "flow").read_text(encoding="utf-8"))
+    flow = sources.KINDS["flow"][2](copy["body"], about, clock)["values"][place]
+    days = [{"day": planning.day(d), "flow": round(100 * v / high), "high": str(why.limit)} for d, v in flow.items()]
+    return {"place": place.title(), "about": "Daily river flow with the line where High starts", "days": days, "now": days[-1]["flow"]}
+
+
 @cache
 def story() -> dict | None:
     """What the page tells from the logs. Without them there is no page, and everything else works."""
@@ -125,11 +137,14 @@ def story() -> dict | None:
         code, said = tried["result"].split(": ", 1)
         what, changed, then = said.split(". ", 2)
         tokens = {r["way"]: r["tokens in, all calls"] for r in json.loads(COMPARED.read_text(encoding="utf-8"))["runs"]}
+        if not all(tokens.values()):
+            return None  # no count, no comparison
         return {
             "id": opened[1]["incident_id"],
             "example": example,
             "moments": [moments[revision] for revision in MOMENTS],
             "refusal": {"tool": tool_of(tried), "code": code, "parts": (f"{what}.", f"{changed}.", then)},
+            "river": river(opened[0]["date"], place["place"]),
             "tokens": (int(tokens["search"]), int(tokens["up-front"])),
         }
     except (OSError, ValueError, LookupError, TypeError, AttributeError, StopIteration):
@@ -178,28 +193,12 @@ STEPS = (  # what stands in the list, what it says, and what lights up in the pi
 def picture(lit: set[str], says: str) -> str:
     """The way of a request. What belongs to the step is blue, the rest stays in sight."""
 
-    def way(points: tuple, on: bool) -> str:
-        (x0, y0), (x, y) = points[-2:]
-        dx, dy = (x > x0) - (x < x0), (y > y0) - (y < y0)
-        line = " L".join(f"{a} {b}" for a, b in (*points[:-1], (x - 9 * dx, y - 9 * dy)))
-        head = f"M{x} {y} L{x - 11 * dx - 6 * dy} {y - 11 * dy - 6 * dx} L{x - 11 * dx + 6 * dy} {y - 11 * dy + 6 * dx} Z"
-        colour = BLUE if on else LINE
-        return f'<path d="M{line}" fill="none" stroke="{colour}" stroke-width="{4 if on else 2}"/><path d="{head}" fill="{colour}"/>'
-
-    def box(x: int, y: int, wide: int, high: int, name: str, more: str, on: bool) -> str:
-        fill, ink, small = (BLUE, PAPER, PAPER) if on else (PAPER, INK, QUIET)
-        return (
-            f'<rect x="{x}" y="{y}" width="{wide}" height="{high}" fill="{fill}" stroke="{BLUE if on else WATER}" stroke-width="1.5"/>'
-            f'<g text-anchor="middle"><text x="{x + wide / 2}" y="{y + 25}" font-size="18" fill="{ink}">{name}</text>'
-            f'<text x="{x + wide / 2}" y="{y + 44}" font-size="14.5" fill="{small}">{more}</text></g>'
-        )
-
-    ways = [way(points, on) for on in (False, True) for name, points in ARROWS.items() if (name in lit) is on]
-    return (
-        f'<svg viewBox="0 0 470 506" role="img" aria-label="{escape(says)}" style="display:block;width:100%;height:auto;font:600 18px {NARROW.replace(chr(34), "")}">'
-        f'<rect x="16" y="256" width="424" height="110" fill="{HAZE}"/><text x="428" y="279" text-anchor="end" font-size="15" fill="{DEEP}">MCP server</text>'
-        f"{''.join(ways)}{''.join(box(*b, name in lit) for name, b in BOXES.items())}</svg>"
+    ways = [why.way(points, on) for on in (False, True) for name, points in ARROWS.items() if (name in lit) is on]
+    server = (
+        f'<rect x="16" y="256" width="424" height="110" fill="{HAZE}"/>'
+        f'<text x="428" y="279" text-anchor="end" font-size="15" fill="{DEEP}">MCP server</text>'
     )
+    return why.drawing(506, says, f"{server}{''.join(ways)}{''.join(why.box(*b, name in lit) for name, b in BOXES.items())}")
 
 
 def steps(example: list[tuple[str, str]]) -> None:
@@ -243,10 +242,10 @@ def steps(example: list[tuple[str, str]]) -> None:
 
 def moments(seen: list[dict]) -> None:
     """All tools at each moment: which groups are open, and what the AI has received so far."""
-    with Tabs(name="how_moment", value="0", css_class="moments"):
+    with Tabs(name="how_moment", value="moment1", css_class="moments", on_change=why.stop("moment")):
         before: list[str] = []
         for n, ((title, text), now) in enumerate(zip(MOMENTS.values(), seen, strict=True)):
-            with Tab(title, value=str(n)), Column(gap=4):
+            with Tab(title, value=f"moment{n + 1}"), Column(gap=4):
                 Text(text, css_class="text-lg")
                 with Row(gap=3, align="center", css_class="flex-wrap"):
                     Text(f"{len(now['received'])} of {ALL} tools received", css_class="font-semibold")
@@ -260,7 +259,9 @@ def moments(seen: list[dict]) -> None:
                 with Grid(columns={"default": 1, "sm": 2, "lg": 3}, gap=3):
                     for group, tools in stage.PACKS.items():
                         is_open = group in now["open"]
-                        with Column(gap=2, css_class="pack" if is_open else "pack closed"):
+                        with Column(
+                            gap=2, css_class=f"pack{'' if is_open else ' closed'}{' new' if n and is_open and group not in before else ''}"
+                        ):
                             with Row(gap=2, align="center", justify="between"):
                                 Text(group, css_class="font-semibold")
                                 if n and is_open and group not in before:
@@ -279,19 +280,6 @@ def moments(seen: list[dict]) -> None:
                             Text(words)
             before = now["open"]
     Muted("In the earthquake run, the earthquake tools open instead, and there is no planning.")
-
-
-def savings(tokens: tuple[int, int]) -> None:
-    with Card():
-        with CardHeader():
-            CardTitle("What the search saves")
-            Muted("Tokens read for the same request, comparing one run each way. This is a single comparison, not a statistic.")
-        with CardContent(), Column(gap=3):
-            for label, n in zip(("With the search", "All tools at once"), tokens, strict=True):
-                with Row(gap=3, align="center"):
-                    Text(label, css_class="w-36 shrink-0")
-                    Progress(value=n, max=max(tokens), size="lg", css_class="flex-1", aria_label=f"{label}: {n:,} tokens")
-                    Text(f"{n:,}", css_class="w-16 text-right font-semibold")
 
 
 def honest() -> None:
@@ -371,12 +359,20 @@ def page(watch: Callable[[str], object] | None) -> None:
             part("One exercise, step by step", "This is a real run with Gemini. Click a step to see it in the picture.")
             steps(told["example"])
         with Column(gap=4):
+            part("Why MCP", "The AI, your page, and the observer page use the same tools. One guard checks them all.")
+            why.mcp()
+        with Column(gap=4):
             part(
-                "Tools open when needed",
-                f"The AI does not see all {ALL} tools at once. Which tool groups are open depends on the incident. Click a moment in the same run.",
+                "Why the AI does not get all tools at once",
+                f"It starts with {len(ALWAYS)} of {ALL} tools. More groups open when the incident needs them.",
             )
+            why.play_moments(len(MOMENTS))
             moments(told["moments"])
-            savings(told["tokens"])
+            why.savings(told["tokens"])
+            Muted("The server also refuses a closed tool if the AI calls it by name.")
+        with Column(gap=4):
+            part("Why Prefab", "A few lines of Python make a working part of the page. This one is live: move the slider.")
+            why.prefab(told["river"])
         with Column(gap=4):
             part("What is real and what is not")
             honest()

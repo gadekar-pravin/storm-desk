@@ -640,6 +640,13 @@ Outside the map nearly everything was black on white. The map did not change; th
 - **Facts from the logs.** `story()` reads the calls, the groups that were open and the tools received from `replays/`, the token counts from `logs/step-7/` and the refusal from `logs/step-0/`. The refusal comes from an early server; its words are still the same, and a test compares them. If a log is missing, the button is left out and everything else works.
 - **The sentences are ours.** A test checks that the groups they name are the groups that opened in the log.
 
+### Why MCP, why not all tools, why Prefab (`why.py`), added on 27 December 2026
+
+- **MCP beside native tool calling.** One server serves the AI and both pages, and one guard checks them. The other picture has native tool calling alone: functions inside the AI app, so each page would need its own way in. The page says that Gemini still calls tools natively here, that one could build a shared server without MCP, and that for one app with one user native tool calling alone is simpler.
+- **Not all tools at once.** One part instead of two: the moments of the flood, then the tokens of one run each way. The title of that card is calculated from `logs/step-7/compare.json`.
+- **Prefab.** Four small functions draw a river with a slider. The page shows their source, read from the file with `inspect`, so the two cannot differ. The river comes from the recorded copy that the run used.
+- **Play.** A Prefab timer (`SetInterval`) moves the shared state one step at a time, once. A click on a step stops it. The movement itself is CSS and is left out when the system asks for less motion; the steps still change.
+
 ## The tool log, new on 27 December 2026
 
 - **The list.** Each request of the user is a heading, the newest one on top, with its calls in the order in which they happened. A line has a sentence for people, the tool, its most important values, its kind of work, and a check or a cross. The page shows the last 60 calls.

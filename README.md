@@ -42,11 +42,13 @@ Two sessions come with Storm Desk, in [`replays/`](replays/): the whole flood, f
 **How it works** in the top bar opens a page that explains Storm Desk with one of the saved runs:
 
 - the way from a request to a decision, in seven steps, with a picture that lights up what is at work,
-- which tools are open at each moment of the flood, and which ones the AI has received by then,
+- why MCP: the same four calls with MCP and with native tool calling alone, as a moving picture,
+- why the AI does not get all tools at once: which tools are open at each moment of the flood, which ones the AI has received by then, and the tokens this saved,
+- why Prefab: a few lines of Python beside the live part of the page that they make,
 - what is real, what is simulated, and what only the coordinator can do,
 - a refusal from a real run, and what the AI did next.
 
-The calls, the groups of tools, the refusal and the token counts are read from the logs, not written by hand.
+The calls, the groups of tools, the refusal and the token counts are read from the logs, not written by hand. The Python on the page is the source of the functions that draw the part beside it. A **Play** button goes through each picture once; nothing plays by itself.
 
 ## What one prompt does
 
@@ -139,7 +141,7 @@ What to expect:
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-replay-steps/tests.txt`](logs/step-replay-steps/tests.txt).
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-why-sections/tests.txt`](logs/step-why-sections/tests.txt).
 
 Complete runs with Gemini, with every model call, tool call and answer:
 
@@ -165,7 +167,7 @@ The other folders are from earlier build steps.
 | `planning.py` | Capacity, checks, and the search for the best repairs |
 | `store.py` | The incident files |
 | `panels.py`, `maps.py`, `theme.py` | The dashboard; the map of a flood; colours and type |
-| `how.py` | The page "How it works" |
+| `how.py`, `why.py` | The page "How it works"; `why.py` has the three parts with a Play button |
 | `calls.py` | The tool log and the window with the parameters and the result of a call |
 | `agent.py`, `studio.py`, `live.py` | The agent; the web page; one request in the terminal |
 | `replay.py`, `replays/` | Playing saved runs again; the runs that come with Storm Desk |
