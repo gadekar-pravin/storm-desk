@@ -103,7 +103,7 @@ HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and th
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-replay/tests.txt`](logs/step-replay/tests.txt).
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-colours/tests.txt`](logs/step-colours/tests.txt).
 
 Complete runs with Gemini, with every model call, tool call and answer:
 

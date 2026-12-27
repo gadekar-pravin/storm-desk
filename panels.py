@@ -63,7 +63,7 @@ import evidence
 import maps
 import planning
 import stage
-from theme import DANGER, INK, PAPER, PLANS, QUIET, THEME, TO_MOVE, WATER, stroke
+from theme import AMBER, BLUE, DANGER, INK, PAPER, PLANS, QUIET, THEME, TO_MOVE, WATER, stroke
 
 SAY = ShowToast("{{ $error }}", variant="error")
 LEVELS = {
@@ -162,7 +162,7 @@ def frame(coordinator: bool) -> PrefabApp:
     }
     with PrefabApp(title="Storm Desk", state=state, on_mount=look(), theme=THEME) as app:
         with Column(gap=5, css_class="px-4 pb-8 sm:px-8"):
-            with Row(gap=4, align="center", css_class="flex-wrap border-b-2 border-foreground py-3"):
+            with Row(gap=4, align="center", css_class="bar flex-wrap"):
                 Heading("Storm Desk", level=1, css_class="whitespace-nowrap text-2xl")
                 Text("Training exercise. Not an official warning, and not a judgement of the real response.", css_class="flex-1 basis-80")
                 with If("desk.replay"):
@@ -273,8 +273,8 @@ def open_incident(incident_id: str | None) -> CallTool:
 
 
 SQUARE = {  # an open group is filled, a closed one is not
-    state: f'<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" fill="{fill}" stroke="{QUIET if state == "closed" else INK}" stroke-width="2"/></svg>'
-    for state, fill in (("open", INK), ("closed", PAPER))
+    state: f'<svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" fill="{fill}" stroke="{QUIET if state == "closed" else BLUE}" stroke-width="2"/></svg>'
+    for state, fill in (("open", BLUE), ("closed", PAPER))
 }
 
 
@@ -377,7 +377,7 @@ def side(coordinator: bool) -> None:
                 with Row(gap=2, align="baseline"):
                     Text("{{ desk.received }}", css_class="narrow text-4xl")
                     Text("of 28 tools received")
-                Progress(value="{{ desk.received }}", max=28, size="lg", indicator_class="bg-foreground", aria_label="Tools received")
+                Progress(value="{{ desk.received }}", max=28, size="lg", indicator_class="bg-primary", aria_label="Tools received")
                 Muted("The duty officer started with 3 tools. It has to search for the rest, and it finds only what is open.")
             with Column(gap=2):
                 Text("Always visible", css_class="font-semibold")
@@ -674,7 +674,7 @@ def achieved(i: dict, actions: list[dict]) -> None:
                 value=total - behind,
                 max=total,
                 css_class="behind",
-                indicator_class="bg-foreground",
+                indicator_class="bg-primary",
                 aria_label="People moved and people left behind",
             )
     Metric(label="Places left out", value=str(sum(n > 0 and not got[p] for p, n in need.items())))
@@ -709,7 +709,7 @@ def chart(i: dict, _: bool) -> None:
                             height=90,
                             series=[
                                 ChartSeries(data_key="flow", label="% of high", color=DANGER if p["level"] == "extreme" else WATER),
-                                ChartSeries(data_key="limit", label="High from here", color=INK),
+                                ChartSeries(data_key="limit", label="High from here", color=AMBER),
                                 ChartSeries(data_key="top", label=" ", color="transparent"),
                             ],
                             show_legend=False,
@@ -1026,7 +1026,7 @@ def repair(i: dict, coordinator: bool) -> None:
         return
     total, now, top = sum(planning.needs(i).values()), stage.chosen(i)["actions"], planning.options(i)[1]
     where = {a["crew"]: a["place"] for a in now}
-    with Column(gap=4, css_class="border-t-2 border-foreground pt-4"):
+    with Column(gap=4, css_class="part pt-4"):
         with Column(gap=1):
             Heading("Ways to repair the plan", level=3, css_class="narrow text-[1.375rem]")
             Muted(
@@ -1093,7 +1093,7 @@ def compare(i: dict, coordinator: bool) -> None:
             show_y_axis=True,
             animate=False,
         )
-        with Table():
+        with Table(css_class="snug"):
             with TableHeader(), TableRow():
                 for n, head in enumerate(("Plan", "People moved", "Places left out", "Conflicts", "")):
                     TableHead(head, css_class="text-right" if n else "")
@@ -1171,7 +1171,7 @@ def open_place(incident_id: str, place: str) -> list:
             ],
             on_error=SAY,
         ),
-        UpdateContext(content=f"The user is looking at {place}."),
+        UpdateContext(content=f"The user is looking at {place} in {incident_id}."),  # studio.py drops it when another incident is open
     ]
 
 
@@ -1235,11 +1235,11 @@ def river(i: dict, p: dict | None, item: str) -> None:
             ],
             x_axis="day",
             x_axis_label="August 2018",
-            height=170,
+            height=240,
             series=[
                 ChartSeries(data_key="flow", label="Flow, m³/s", color=WATER),
-                ChartSeries(data_key="high", label="High", color=INK),
-                ChartSeries(data_key="top", label="Highest day 1998–2017", color=DANGER),
+                ChartSeries(data_key="high", label="High", color=AMBER),
+                ChartSeries(data_key="top", label="Highest day 1998–2017", color=INK),
             ],
             show_legend=True,
             show_y_axis=True,

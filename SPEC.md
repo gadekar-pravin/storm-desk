@@ -620,3 +620,13 @@ Two independent reviews were completed on 27 December 2026, by Fable (`claude-fa
 - **Which runs.** Finished runs of the page, by incident: the run that opened it and those that followed. The two sessions in `replays/` were made with `live.py` on 27 December 2026, on recorded evidence. A stopped run, a comparison and a damaged file are left out, and a session ends where one of its runs is missing.
 - **Progress.** Until the dashboard is there, the page shows "Step 8 of 11" with a bar, what was done in plain words (`DID` in `studio.py`), the kind of work with its colour, and a moving line for what goes on now. A list of tool names alone looked like a page that hangs.
 - **Limit.** Clicks between two requests are not in a log. If such a click changed the incident, the replay stops unless you make the same one.
+
+## Colours, sea blue, built on 27 December 2026
+
+Outside the map nearly everything was black on white. The map did not change; the rest now takes its blues.
+
+- **Blue is the page, never a signal.** A deep bar at the top, a pale page with white panels, and one blue for what can be pressed or is selected.
+- **Amber means be careful:** High, waiting for approval, and the notice about places that cannot be judged. It is one step below danger. The label Unknown stays white, because in amber it would look like High.
+- **Magenta still means only danger or people left behind.** The highest day of the past years is now a dark line, and High an amber one.
+- **Contrast.** Each pair of text and background was calculated: at least 4.5 to 1. Edges of inputs, marks and dots have at least 3 to 1. The gold edge of a notice has less, but the notice does not depend on it.
+- On a phone the panels reach the edge of the screen, so that the tables keep their width.

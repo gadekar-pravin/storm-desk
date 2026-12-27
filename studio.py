@@ -446,8 +446,10 @@ class Desk:
         self.say("Duty officer", answer, part)
 
     async def context(self, text: str, where: str | None = None) -> dict:
-        if where is None or where == self.where:
-            self.looking_at = text.strip()[:200]
+        """What the user looks at. The text names its incident: this one may come late, when another one is open."""
+        text = text.strip()[:200]
+        if (where is None or where == self.where) and (not text or (self.show and self.show["incident_id"] in text)):
+            self.looking_at = text
         return {}
 
 

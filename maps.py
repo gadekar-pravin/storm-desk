@@ -236,7 +236,7 @@ def quakes(main: float, others: list[dict]) -> str:
     out.append(f'<text x="{(left + right) / 2}" y="{bottom + 38}" text-anchor="middle">Hours after the main earthquake</text>')
     strongest = max(others, key=lambda q: q["magnitude"], default=None)
     out += [
-        f'<circle cx="{x(q["hours"])}" cy="{y(q["magnitude"])}" r="4" fill="{WATER}" fill-opacity="0.6"/>'
+        f'<circle cx="{x(q["hours"])}" cy="{y(q["magnitude"])}" r="4" fill="{WATER}" fill-opacity="0.75"/>'
         for q in others
         if q is not strongest
     ]

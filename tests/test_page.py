@@ -102,9 +102,12 @@ def test_a_click_that_changes_something_reaches_every_panel(web, opened):
 
 
 def test_what_the_user_looks_at_reaches_the_ai(web, opened):
-    post(web, "/ui/context", {"text": "The user is looking at aluva."})
+    here = poll(web)["desk"]["incident_id"]
+    post(web, "/ui/context", {"text": f"The user is looking at aluva in {here}."})
+    post(web, "/ui/context", {"text": "The user is looking at idukki in kerala-flood-00000000."})  # late, from an incident that is closed
     post(web, "/ui/message", {"text": "Why?"})
-    assert "The user is looking at aluva." in settle(web)["desk"]["messages"][-1]["text"]
+    said = settle(web)["desk"]["messages"][-1]["text"]
+    assert f"The user is looking at aluva in {here}." in said and "idukki in kerala" not in said
 
 
 def test_the_page_can_call_only_its_own_tools(web, opened):

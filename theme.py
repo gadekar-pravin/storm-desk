@@ -5,7 +5,10 @@ from pathlib import Path
 
 from prefab_ui.themes import Theme
 
-INK, QUIET, LINE, PAPER = "#17262f", "#4a5c66", "#c3ced3", "#ffffff"
+INK, QUIET, LINE, PAPER = "#17262f", "#4a5c66", "#b9cdd7", "#ffffff"
+DEEP, BLUE = "#123f56", "#1c5f80"  # the bar at the top and the headings; what can be pressed or is selected
+PAGE, HAZE, SKY = "#eaf2f6", "#dbe8ee", "#cfe4ee"  # behind the panels, inside them, and labels without a warning
+AMBER, SAND, CREAM, GOLD = "#7a4b00", "#fde7b8", "#fff8e6", "#e2b04a"  # be careful: High, waiting, not known. One step below danger
 DANGER, WATER = "#a8124f", "#2f6f8f"
 LAND, SEA, COAST = "#f8f6ee", "#a3c8da", "#2c5f78"  # the map: warm and light against cool and deeper
 CREWS = (
@@ -15,9 +18,9 @@ CREWS = (
     "#1a9a5c",
     INK,
 )  # each crew keeps its colour, on the map and in the lists; its name is always beside it
-PLANS = ("#8ab3c6", "#5f95ae", "#2f6f8f", "#17425a")  # saved plans in a comparison: the newest is the darkest
+PLANS = ("#6499b3", "#48829f", "#2a6483", "#17425a")  # saved plans in a comparison: the newest is the darkest
 NOW = "#e3f0f6"  # what is going on at this moment
-TO_MOVE = "#d3dbdf"  # beside them, how many people have to move
+TO_MOVE = "#87939a"  # beside them, how many people have to move
 FONTS = Path(__file__).parent / "static" / "fonts"
 TEXT = "'Barlow', ui-sans-serif, system-ui, sans-serif"
 CODE = "ui-monospace, 'SF Mono', Menlo, Consolas, monospace"  # the names of tools, nothing else
@@ -35,17 +38,33 @@ def face(family: str, weight: int, file: str) -> str:
     return f"@font-face {{ font-family: '{family}'; font-weight: {weight}; src: url(data:font/woff2;base64,{data}) format('woff2'); }}\n"
 
 
-LOADING = f"{face('Barlow', 400, 'barlow-latin-400-normal.woff2')}body {{ background: {PAPER}; color: {INK}; font: 16px {TEXT}; }}"  # before the page is there
+LOADING = f"{face('Barlow', 400, 'barlow-latin-400-normal.woff2')}body {{ background: {PAGE}; color: {INK}; font: 16px {TEXT}; }}"  # before the page is there
 RULES = f"""
 .pf-app-root {{ padding: 0; }}
 h1, h2, .pf-card-title, .pf-dialog-title, .font-bold, .narrow {{ font-family: {NARROW}; font-weight: 600; letter-spacing: 0; }}
 .pf-card-title, .pf-dialog-title {{ font-size: 1.375rem; line-height: 1.2; }}
-.pf-card {{ --tw-ring-shadow: 0 0 #0000; box-shadow: none; border-top: 2px solid {INK}; border-radius: 0; background: none; overflow: visible; }}
+h1, h2, h3, .pf-card-title, .pf-dialog-title {{ color: {DEEP}; }}
+.bar {{ margin-inline: -1rem; padding: 0.75rem 1rem; background: {DEEP}; color: {PAPER}; --ring: {PAPER}; }}
+.bar h1 {{ color: {PAPER}; }}
+.bar .pf-button {{ background: none; color: {PAPER}; border-color: {SKY}; }}
+.bar .pf-button:hover {{ background: {BLUE}; }}
+.bar .pf-badge-variant-destructive {{ background: {PAPER}; }}
+@media (min-width: 640px) {{ .bar {{ margin-inline: -2rem; padding-inline: 2rem; }} }}
+.pf-card {{ --tw-ring-shadow: 0 0 #0000; box-shadow: none; border-top: 4px solid {WATER}; border-radius: 0; padding: 1.125rem 1.25rem; overflow: visible; }}
 .pf-card-header, .pf-card-content {{ padding-inline: 0; }}
+.part {{ border-top: 4px solid {WATER}; }}
+.pf-table-head {{ color: {WATER}; }}
+.snug :is(th, td) {{ padding-inline: 4px; white-space: normal; }}
+.pf-tabs-trigger[data-active] {{ background: {BLUE}; color: {PAPER}; }}
+.pf-badge-variant-warning {{ background: {SAND}; color: {AMBER}; }}
+.pf-badge-variant-info {{ background: {SKY}; color: {INK}; }}
+.pf-alert {{ background: {CREAM}; border-color: {GOLD}; }}
+.pf-input, .pf-select-trigger, .pf-dialog-content {{ background: {PAPER}; }}
 @media (max-width: 1023px) {{
   .sheet:not(:empty) {{ position: fixed; inset: auto 0 0 0; z-index: 40; max-height: 75vh; overflow-y: auto; padding: 0 1rem 1rem; background: {PAPER}; box-shadow: 0 -8px 32px rgb(23 38 47 / 0.35); }}
 }}
 @media (max-width: 639px) {{  /* a phone: no room for the small curve, nor for Moved beside To move and Left */
+  .pf-card {{ margin-inline: -1rem; padding-inline: 1rem; }}
   .places :is(th, td) {{ padding-inline: 3px; }}
   .places :is(th, td) button {{ padding-inline: 0; }}
   .places.flood :is(th, td):nth-child(3), .places.flood :is(th, td):nth-child(6):not(:last-child) {{ display: none; }}
@@ -61,10 +80,11 @@ h1, h2, .pf-card-title, .pf-dialog-title, .font-bold, .narrow {{ font-family: {N
 .tick {{ display: flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; background: {WATER}; color: {PAPER}; }}
 .tick.no {{ background: {PAPER}; color: {INK}; box-shadow: inset 0 0 0 2px {INK}; }}
 .now {{ padding: 0.75rem 1rem; background: {NOW}; border-left: 4px solid {WATER}; }}
+.work {{ padding: 0.25rem 1.25rem 1.25rem; background: {PAPER}; border-top: 4px solid {WATER}; }}
 .kind {{ flex: none; width: 6rem; padding: 2px 8px; text-align: center; font-size: 0.8125rem; font-weight: 600; background: {NOW}; color: {INK}; }}
 .kind.evidence {{ background: {SEA}; }}
-.kind.plan {{ background: {WATER}; color: {PAPER}; }}
-.kind.dashboard {{ background: {INK}; color: {PAPER}; }}
+.kind.plan {{ background: {BLUE}; color: {PAPER}; }}
+.kind.dashboard {{ background: {DEEP}; color: {PAPER}; }}
 .kind.search, .kind.other {{ background: {PAPER}; box-shadow: inset 0 0 0 1px {QUIET}; }}
 .rule::after {{ content: ""; flex: 1; border-top: 1px solid {LINE}; }}
 @media (min-width: 1024px) {{
@@ -74,10 +94,10 @@ h1, h2, .pf-card-title, .pf-dialog-title, .font-bold, .narrow {{ font-family: {N
 .scrolls > * {{ flex-shrink: 0; }}  /* the whole question scrolls, not the table inside it; the buttons stay in sight */
 .sea {{ background: {SEA}; }}
 .choices {{ gap: 0; }}
-.choices > div {{ border: 1px solid {INK}; margin-top: -1px; padding-left: 14px; }}
+.choices > div {{ background: {PAPER}; border: 1px solid {WATER}; margin-top: -1px; padding-left: 14px; }}
 .choices > div > label {{ display: block; flex: 1; padding: 12px 14px 12px 6px; font-size: 0.9375rem; line-height: 1.4; font-weight: 500; white-space: pre-line; }}
 .choices > div > label::first-line {{ font-size: 1.125rem; font-weight: 600; }}
-.choices > div:has([data-checked]) {{ background: {INK}; }}
+.choices > div:has([data-checked]) {{ background: {BLUE}; }}
 .choices > div:has([data-checked]) > label {{ color: {PAPER}; }}
 .choices [data-checked].pf-radio-group-item {{ background: {PAPER}; border-color: {PAPER}; }}
 """
@@ -89,26 +109,26 @@ THEME = Theme(
         "radius": "0",
         "font-sans": TEXT,
         "font-mono": CODE,
-        "background": PAPER,
+        "background": PAGE,
         "foreground": INK,
         "card": PAPER,
         "card-foreground": INK,
         "popover": PAPER,
         "popover-foreground": INK,
-        "primary": INK,
+        "primary": BLUE,
         "primary-foreground": PAPER,
-        "secondary": "#e6edf0",
+        "secondary": HAZE,
         "secondary-foreground": INK,
-        "muted": "#edf2f4",
+        "muted": HAZE,
         "muted-foreground": QUIET,
-        "accent": "#e6edf0",
+        "accent": HAZE,
         "accent-foreground": INK,
         "border": LINE,
-        "input": "#7c8f99",
+        "input": "#6b808b",
         "ring": WATER,
         "destructive": DANGER,
-        "warning": "#235a76",
-        "info": QUIET,
+        "warning": AMBER,
+        "info": BLUE,
         "success": "#1f6b4a",
     }
     | {f"chart-{n}": colour for n, colour in enumerate((WATER, *CREWS[:4]), 1)},
