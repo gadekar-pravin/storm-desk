@@ -102,6 +102,23 @@ It sees `search_tools`, `call_tool` and `open_dashboard`. It has to find the oth
 
 The server enforces this: a closed tool is refused also when it is called by name.
 
+All tools of the server. **W** marks those that change the incident file:
+
+| Group | Opens when | Tools |
+|---|---|---|
+| Always visible | always | `open_dashboard`: show the incident as a Prefab dashboard. `search_tools` and `call_tool`: find the other tools and call them. |
+| Start | always | `list_incidents`: the saved incidents. `create_incident` (W): open an incident. `read_incident`: its state, plans and open groups. |
+| Incident | an incident is open | `update_incident` (W): change the title or the goal. `get_detail`: the rows behind a figure. `read_playbook`: a short guide. `delete_incident` (W): ask for the deletion; the coordinator decides. |
+| Flood evidence | the disaster is a flood | `get_river_flow`: river flow of each place, from Open-Meteo. `get_rainfall`: the rain there. `rank_flood_places` (W): judge the danger and save it. |
+| Earthquake evidence | the disaster is an earthquake | `get_quake_facts`, `get_shaking_by_city`, `list_aftershocks`: from USGS. `rank_quake_areas` (W): where to look first. |
+| Evidence gap | a place cannot be judged, or its population is unknown | `find_substitute_evidence`: what is known nearby. `record_field_report` (W): save a report from the field. |
+| Planning | the flood places are ranked | `list_resources`: crews and shelters. `create_plan` (W): save a plan. `assign_crew` (W): change one crew. `check_plan`: conflicts and people left behind. |
+| Repair | the chosen plan has a conflict or leaves people behind | `suggest_repairs`: up to three ways out. `apply_repair` (W): save one as a new plan. |
+| Compare | there are two or more plans | `compare_plans`: side by side. `choose_plan` (W): the one that counts. |
+| Release | the chosen plan has no conflict | `submit_plan` (W): ask for the approval. |
+
+Five more belong to the page and are never offered to the AI: `desk_home`, `poll_desk`, `show_panel`, `advance_clock` and `decide`. The last two need the coordinator's token.
+
 What does the search cost or save? The main request, once each way, with the same recorded data:
 
 | | With search | All 26 definitions up front |
@@ -159,15 +176,17 @@ What to expect:
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-web-copy/tests.txt`](logs/step-web-copy/tests.txt).
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output, 307 tests, is in [`logs/video/tests.txt`](logs/video/tests.txt).
 
-Complete runs with Gemini, with every model call, tool call and answer:
+Complete runs with Gemini, with every model call, tool call and answer. The first five are the runs in the demo video, with live river data:
 
 | What to see | Log |
 |---|---|
-| One prompt that uses the internet, the local file and the Prefab dashboard | [`logs/step-4/1-main-prompt.md`](logs/step-4/1-main-prompt.md) |
-| After "Next day" the AI finds the repair tools that were closed before | [`logs/step-4/2-next-day.md`](logs/step-4/2-next-day.md) |
-| A repair is chosen and submitted; the approval is left to the person | [`logs/step-3/7-browser-repair-and-submit.md`](logs/step-3/7-browser-repair-and-submit.md) |
+| One prompt that uses the internet, the local file and the Prefab dashboard | [`logs/video/1-main-prompt.md`](logs/video/1-main-prompt.md) |
+| After "Next day" the AI finds the repair tools that were closed before | [`logs/video/2-next-day.md`](logs/video/2-next-day.md) |
+| The plan is submitted; the approval is left to the person | [`logs/video/3-submit-for-approval.md`](logs/video/3-submit-for-approval.md) |
+| A refused call: an observer asks for a new title, and the error says what to do next | [`logs/video/4-observer-rename-refused.md`](logs/video/4-observer-rename-refused.md) |
+| A deletion waits for the coordinator | [`logs/video/5-delete-waits-for-approval.md`](logs/video/5-delete-waits-for-approval.md) |
 | The whole flood with the rules of today, in four requests: plan, repair, trade-off, submit | [`replays/`](replays/), from `run_20261227_162657_215372.md` on |
 | Another disaster: other tools, another dashboard | [`logs/step-6/1-earthquake-prompt.md`](logs/step-6/1-earthquake-prompt.md) |
 | The same prompt with and without the tool search | [`logs/step-7/`](logs/step-7/) |

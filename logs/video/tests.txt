@@ -1,0 +1,22 @@
+============================= test session starts ==============================
+platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0
+rootdir: storm-desk
+configfile: pyproject.toml
+testpaths: tests
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collected 307 items
+
+tests/test_calls.py .................................................... [ 16%]
+.....                                                                    [ 18%]
+tests/test_errors.py ...............                                     [ 23%]
+tests/test_evidence.py ................................................. [ 39%]
+...........                                                              [ 42%]
+tests/test_guard.py ....................................                 [ 54%]
+tests/test_how.py ...............                                        [ 59%]
+tests/test_page.py ..................................................... [ 76%]
+......                                                                   [ 78%]
+tests/test_planning.py ..............................                    [ 88%]
+tests/test_publish.py ...............                                    [ 93%]
+tests/test_replay.py ....................                                [100%]
+
+======================== 307 passed in 61.49s (0:01:01) ========================
