@@ -16,24 +16,32 @@ from studio import HERE, desk_server
 
 async def run(a: argparse.Namespace, key: str) -> int:
     model = agent.GeminiModel(os.environ.get("GEMINI_MODEL") or agent.MODEL, key)
-    show, said = None, []
+    incident, said = None, []
 
-    def shown(args: dict) -> None:
-        nonlocal show
-        show = args
+    def touched(incident_id: str) -> None:
+        nonlocal incident
+        incident = incident_id
 
     async with desk_server(a.data.resolve()) as (clients, tokens):
         for text in a.requests:
             if text == "next-day":
-                if not show:
+                if not incident:
                     print("There is no open incident, so the clock cannot move.")
                     return 1
-                about = {"incident_id": show["incident_id"]}
+                about = {"incident_id": incident}
                 now = (await clients["coordinator"].call_tool("read_incident", about)).structured_content
                 await clients["coordinator"].call_tool("advance_clock", about | {"base_revision": now["revision"]})
                 continue
             log = agent.RunLog(a.logs, [key, *tokens])
-            answer = await agent.run_agent(clients["agent"], model, text, log, agent.context(show, "", said[-6:]), shown)
+            answer = await agent.run_agent(
+                clients["agent"],
+                model,
+                text,
+                log,
+                agent.context(incident, "", said[-6:]),
+                lambda shown: touched(shown["incident_id"]),
+                touched,
+            )
             said += [{"who": "You", "text": text}, {"who": "Duty officer", "text": answer}]
             asked, tools = [e for e in log.events if e["event"] == "model"], [e for e in log.events if e["event"] == "tool"]
             print(f"\n> {text}\n")

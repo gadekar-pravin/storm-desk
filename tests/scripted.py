@@ -21,7 +21,8 @@ import studio
 
 class Scripted:
     """The first request opens the Kerala incident. "later" frees a boat after a few seconds, as if something changed while
-    the user is typing. Every other request repeats what the model was told about the page."""
+    the user is typing. "silent" opens another incident
+    and ends without a dashboard. Every other request repeats what the model was told about the page."""
 
     name = "scripted"
 
@@ -30,8 +31,8 @@ class Scripted:
 
     async def ask(self, contents, tools, log):
         last = contents[-1].parts[0]
-        if last.text and self.incident is None:
-            self.step = 0
+        if last.text and (self.incident is None or last.text.startswith("silent")):
+            self.step, self.silent = 0, last.text.startswith("silent")
         elif last.text and last.text.startswith("later"):
             await asyncio.sleep(6)
             self.step = 99
@@ -74,10 +75,12 @@ class Scripted:
                 {
                     "incident_id": self.incident,
                     "headline": "Two places are above their high level",
-                    "panels": ["numbers", "places", "plan", "gaps"],
+                    "panels": ["numbers", "chart", "places", "plan", "gaps"],
                 },
             ),
         ]
+        if self.silent:
+            story = story[:3]
         return self.reply(call=story[self.step]) if self.step < len(story) else self.reply(text="Done.")
 
     @staticmethod

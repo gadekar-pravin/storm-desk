@@ -206,6 +206,7 @@ class FindTools(BM25SearchTransform):
 mcp = FastMCP("Storm Desk", auth=StaticTokenVerifier(tokens={}))
 Id = Annotated[str, Field(description="The incident id, for example kerala-flood-3f9a1c20")]
 Revision = Annotated[int, Field(strict=True, description="The revision you last saw. If the incident changed since, nothing is saved.")]
+PlanId = Annotated[str, Field(description="The number of the plan, for example 1. Not its name.")]
 Place = Annotated[str, Field(description="A place id from the ranking, for example aluva")]
 Crew = Literal["boat-1", "boat-2", "boat-3", "boat-4", "reserve"]
 Shelter = Literal["aluva", "kochi", "thrissur", "kottayam"]
@@ -628,7 +629,7 @@ def create_plan(
 def assign_crew(
     incident_id: Id,
     base_revision: Revision,
-    plan: str,
+    plan: PlanId,
     crew: Crew,
     place: Annotated[str | None, Field(description="The new place, or null to free the crew")],
     shelter: Shelter | None = None,
@@ -644,7 +645,7 @@ def assign_crew(
 
 
 @tool(incident_id=AN_ID, plan="1")
-def check_plan(incident_id: Id, plan: str) -> dict:
+def check_plan(incident_id: Id, plan: PlanId) -> dict:
     """Check a plan for conflicts and shortfalls against the current evidence."""
     i = store.load(incident_id)
     return outcome(plan_of(i, plan), i)
@@ -699,14 +700,14 @@ def apply_repair(incident_id: Id, base_revision: Revision, option: Literal["most
 
 # Compare
 @tool(incident_id=AN_ID, plans=["1", "2"])
-def compare_plans(incident_id: Id, plans: Annotated[list[str], Field(min_length=2, max_length=3)]) -> dict:
+def compare_plans(incident_id: Id, plans: Annotated[list[PlanId], Field(min_length=2, max_length=3)]) -> dict:
     """Compare two or three plans side by side: people moved, conflicts and shortfalls."""
     i = store.load(incident_id)
     return {"plans": [outcome(plan_of(i, x), i) for x in dict.fromkeys(plans)]}
 
 
 @tool("write", incident_id=AN_ID, base_revision=7, plan="2")
-def choose_plan(incident_id: Id, base_revision: Revision, plan: str) -> dict:
+def choose_plan(incident_id: Id, base_revision: Revision, plan: PlanId) -> dict:
     """Choose which of the saved plans counts. Only the chosen plan can be submitted."""
     with store.change(incident_id, base_revision, who()[0], f"chose plan {plan}") as i:
         i["chosen_plan"] = plan_of(i, plan)["id"]
@@ -766,11 +767,15 @@ def open_dashboard(
     headline: Annotated[str, Field(description="One sentence for the user: what matters most now", max_length=140)],
     panels: Annotated[
         list[Literal["numbers", "chart", "places", "plan", "gaps"]],
-        Field(description="Which panels to show, most important first", min_length=1, max_length=5),
+        Field(
+            description="Which panels to show, most important first. chart: the rivers day by day. plan: crews, shelters, and who is left behind.",
+            min_length=1,
+            max_length=5,
+        ),
     ],
 ):
     """Show the incident to the user as a live dashboard. Call it directly, after evidence or a plan is saved. It changes nothing."""
-    return show.main_area(store.load(incident_id), headline, panels)
+    return show.main_area(standing(store.load(incident_id)), headline, panels, "approve" in who()[1])
 
 
 # ---------- only for the page ----------

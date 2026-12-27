@@ -31,6 +31,7 @@ HERE = Path(__file__).parent
 ROLES = ("observer", "agent", "coordinator")
 PAGE_MAY_CALL = {
     "poll_desk",
+    "stop_run",  # answered here, like the poll; it is no MCP tool
     "show_panel",
     "advance_clock",
     "decide",
@@ -45,12 +46,30 @@ MAX_TEXT = 500
 WAIT = "The duty officer is still working. Wait for the answer, then send this again."
 
 
+EVERY_PANEL = ("numbers", "chart", "places", "plan", "gaps")
+
+
 class Refused(Exception):
     """A plain sentence for the user."""
 
 
 def result(structured: dict) -> dict:
     return {"content": [], "structuredContent": structured}
+
+
+def step(event: dict) -> dict:
+    """One line of the tool log on the page: which tool, what for, and what came of it."""
+    args, inner = event["args"], event["tool"] == "call_tool"
+    said = "" if event["ok"] else event["result"].split(". ")[0][:200]
+    if event["tool"] == "search_tools" and event["ok"]:
+        found = json.loads(event["result"])
+        said = ", ".join(t["name"] for t in found["open_now"]) or " ".join(c["why"] for c in found.get("closed_now", [])) or "nothing found"
+    return {
+        "tool": str(args.get("name", "call_tool"))[:60] if inner else event["tool"],
+        "for": str(args.get("query", ""))[:80],
+        "ok": event["ok"],
+        "said": said,
+    }
 
 
 class Desk:
@@ -63,6 +82,7 @@ class Desk:
         self.messages: list[dict] = []
         self.steps: list[dict] = []
         self.looking_at = ""
+        self.incident: str | None = None  # the incident that the AI worked on last
         self.show: dict | None = None  # the arguments of the last open_dashboard
         self.main: dict | None = None
         self.revision: int | None = None
@@ -92,6 +112,10 @@ class Desk:
             raise Refused("The page may not use this tool.")
         if name == "poll_desk":
             return result(await self.news(args))
+        if name == "stop_run":
+            if self.running:
+                self.task.cancel()
+            return result({})
         if self.running and name != "show_panel":
             raise Refused(WAIT)
         return await self.call(name, args)
@@ -104,13 +128,15 @@ class Desk:
                 incident = seen.get("structuredContent", {}).get("incident")
                 if seen["isError"] and self.show is show:
                     gone = seen["content"][0]["text"].startswith("NO_INCIDENT")
-                    self.show = self.main = self.revision = None
+                    self.show = self.main = self.revision = self.incident = None
                     self.clock = self.looking_at = ""
                     self.say(
                         "Storm Desk",
                         "This incident was deleted." if gone else "The file of this incident cannot be read. It was left as it is.",
                     )
                 elif incident and (incident["revision"] != self.revision or self.main is None):
+                    if self.revision and incident["revision"] != self.revision:  # the headline was about an older state
+                        self.show = show = show | {"headline": ""}  # then the page writes one from the file
                     drawn = await self.call("open_dashboard", show)
                     if not drawn["isError"] and self.show is show:
                         self.main, self.revision, self.clock = drawn["structuredContent"]["view"], incident["revision"], incident["clock"]
@@ -125,8 +151,8 @@ class Desk:
                     "incident_id": self.show["incident_id"] if self.show else None,
                     "revision": self.revision,
                     "clock": self.clock,
-                    "messages": self.messages[-20:],
-                    "steps": self.steps[-30:],
+                    "messages": self.messages[:-21:-1],  # the newest first, so that the box for typing stays in view
+                    "steps": self.steps[:-31:-1],
                     "running": self.running,
                     "received": len(self.received) + 3,
                 },
@@ -156,7 +182,7 @@ class Desk:
     async def work(self, text: str) -> None:
         def heard(event: dict) -> None:
             if event["event"] == "tool":
-                self.steps.append({"tool": event["tool"], "ok": event["ok"]})
+                self.steps.append(step(event))
             elif event["event"] == "received":
                 self.received |= set(event["tools"])
             self.event += 1
@@ -164,15 +190,25 @@ class Desk:
         def shown(args: dict) -> None:
             if self.show and self.show["incident_id"] != args["incident_id"]:
                 self.looking_at = ""
-            self.show, self.main = args, None
+            self.show, self.main, self.revision, self.incident = args, None, None, args["incident_id"]
 
+        def touched(incident_id: str) -> None:
+            self.incident = incident_id
+
+        log = None
         try:
             log = agent.RunLog(self.logs, self.secret, heard)
-            about = agent.context(self.show, self.looking_at, self.messages[:-1][-6:])
-            answer = await agent.run_agent(self.ai, self.model, text, log, about, shown)
+            about = agent.context(self.incident, self.looking_at, self.messages[:-1][-6:])
+            answer = await agent.run_agent(self.ai, self.model, text, log, about, shown, touched)
+        except asyncio.CancelledError:
+            if log:
+                log.add("stopped")
+            answer = "You stopped this. The last change may or may not have been saved. The dashboard shows what is there; if it is empty, ask for the list of incidents."
         except Exception as e:  # such as a full disk: the log cannot be written
             print(f"{type(e).__name__} during a run", file=sys.stderr)
             answer = "Something went wrong on this computer, so I stopped. The terminal shows what it was."
+        if self.incident and (self.show is None or self.show["incident_id"] != self.incident):  # the AI ended before it showed its work
+            shown({"incident_id": self.incident, "headline": "This is what was saved so far", "panels": list(EVERY_PANEL)})
         self.task = None
         self.say("Duty officer", answer)
 

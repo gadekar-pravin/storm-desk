@@ -1,6 +1,6 @@
 # Storm Desk: specification
 
-**Status:** approved on 27 December 2026. Steps 0 to 2 are built and their gates hold (section 12).
+**Status:** approved on 27 December 2026. Steps 0 to 3 are built and their gates hold (section 12).
 
 Facts marked *checked* were tested on 27 December 2026 against the live data sources, or with `prefab-ui` 0.22.0 and `fastmcp` 4.2.11. Section 14 lists what is not proven.
 
@@ -455,7 +455,6 @@ A last live run showed one more: the tool said "598 of 600" under `left_behind`,
 
 Left for later steps:
 
-- Step 3: if the AI stops before it opens the dashboard, the next request does not know the new incident.
 - Step 4: the page can show a new main area with the clock of the old one for a second, if the clock moves between two questions of the same poll.
 - Step 4: a click that is already on its way can overlap with a new request to the AI. The revision protects the file, so one of the two is refused.
 - Step 5: the observer page does not yet show the coordinator's incident, and the page is blank for a moment while the 5 MB renderer loads.
@@ -467,6 +466,21 @@ Two advisors reviewed it before the commit. Fixed because of them: the model's m
 **Step 2, built on 27 December 2026.** `planning.py` replaces the canned plans. The whole story runs as one test without a page and without an LLM: plan, approval, "Next day", three repairs, comparison, decline, new approval (`tests/test_planning.py`). The numbers in section 2 were also calculated with a second method (all cuts, with numpy); that changed option A from 1,684 to 1,686 and the maximum from 1,698 to 1,700, because the first exploration did not try every order. The search takes about 0.15 seconds.
 
 Two advisors reviewed it before the commit. Fixed because of them: a new goal did not cancel an approval; a plan from an older file was not checked again; a repair note said "This helps everyone" although Alappuzha cannot be judged; and nothing explained why "Move the most people" stops at 1,686 of 1,700.
+
+**Step 3, built on 27 December 2026.** The main prompt works from start to finish with Gemini and live sources, in the terminal and in the browser. The seven logs are in `logs/step-3/`; 1 and 2 were made before the rules for the AI were tightened.
+
+| Request | Model calls | Tokens read | Seconds |
+|---|---:|---:|---:|
+| Main prompt | 12, 10, 10 | 46,291, 33,674, 34,786 | 55, 41, 43 |
+| After "Next day" | 7, 6, 6 | 22,464, 17,001, 21,951 | 45, 33, 44 |
+| "Leave no place out instead. Apply that repair and submit it." | 8 | 26,849 | 31 |
+
+- The simple dashboard has numbers, a line chart, places, the chosen plan, gaps, "Next day", and the decision with Approve and Decline. It says on every view what is real and what is simulated. The plan that waits for a decision and the gaps are shown even if the AI leaves them out.
+- Stop ends a run. If the AI ends before it opens the dashboard, the page shows what was saved, and the next request knows the incident.
+- The logs showed three things that the rules now cover: the AI called Alappuzha "not safe" instead of unknown, gave simulated numbers as facts, and left an old headline after "Next day".
+- In the browser, the whole story was played with Gemini: plan, "Next day", options, repair, submission, approval.
+
+Two advisors reviewed it before the commit. Fixed because of them: an old headline stayed after a change (the page now writes one from the file until the AI writes a new one); the decision did not always show the levels it is about, nor name the plans that a deletion takes with it; in the terminal, "next-day" could move the clock of another incident; and the README named a test output that was not there. The logs were made before these fixes.
 
 **If 0a fails:** use FastMCP's own approach, a browser MCP client behind a local proxy, with the versions it pins (`fastmcp/cli/apps_dev.py`).
 
@@ -499,13 +513,13 @@ Waiting time may be shortened in the video, and is marked when it is.
 - Unlocking per connection fails over HTTP without a login.
 - The Prefab components, chart types and actions named here exist in 0.22.0.
 - Rain per UTC day: the daily values equal the sums of the 24 hourly values, for all six places on 14 and 15 August.
+- The main prompt stays within 15 model calls with the real tools: 10, 10 and 12 (step 3).
 - Our own page can host Prefab, parts update without losing input, and Gemini fills the free-form `arguments` of `call_tool` (step 0, section 12).
 
 **Not proven**
 
 | Open question | Settled in |
 |---|---|
-| The main prompt stays within 15 calls with the real tools | Step 3 |
 | Search saves tokens in this app | Step 7 |
 
 **Known limits**
