@@ -1,0 +1,15 @@
+{
+  "name": "storm-desk-host",
+  "private": true,
+  "type": "module",
+  "description": "Builds host.js: the small page that lets Prefab talk to our MCP server.",
+  "scripts": {
+    "build": "esbuild src/host.js --bundle --format=esm --target=es2022 --minify --legal-comments=eof --outfile=../static/host.js"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/ext-apps": "2.2.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

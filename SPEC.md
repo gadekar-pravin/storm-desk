@@ -1,0 +1,524 @@
+# Storm Desk: specification
+
+**Status:** approved on 27 December 2026. Step 0 is built and its four gates hold (section 12).
+
+Facts marked *checked* were tested on 27 December 2026 against the live data sources, or with `prefab-ui` 0.22.0 and `fastmcp` 4.2.11. Section 14 lists what is not proven.
+
+## 1. The idea
+
+Storm Desk is a training exercise for emergency planners. You describe a disaster in one sentence. An AI duty officer opens an incident, gathers real evidence, writes a response plan with simulated crews, and puts it on a live dashboard. Then the situation gets worse, and you repair the plan together.
+
+**Main prompt (flood):**
+
+> "Kerala, 14 August 2018: the rivers are rising after days of heavy rain. Open an incident, find out which places are in danger, save a response plan, and show me the dashboard."
+
+**Contrast prompt (earthquake):**
+
+> "Kathmandu, 25 April 2015: a strong earthquake struck a few hours ago. Open an incident and show me where to look first."
+
+Three things should stay with the viewer:
+
+1. **The evidence decides the tools.** The AI starts with 3 of 28 tools. A flood opens flood tools. A broken plan opens repair tools.
+2. **The hard choice happens in Prefab.** You try out a repair, see at once who would be left behind, ask the AI about it, and approve it, all on one screen.
+3. **You decide.** The AI can propose a plan. It has no way to approve one.
+
+### How it answers the feedback
+
+| Feedback | Answer |
+|---|---|
+| "Not making full use of Prefab" | The main area of the screen is what the MCP tool returned, and it differs by hazard and by stage. Its controls call MCP tools, preview consequences and talk to the AI (section 7). |
+| "Not making full use of progressive tool disclosure" | The same question to `search_tools` gives different tools before and after the evidence changes. The server enforces this, and the AI uses the newly opened tools on screen (section 5). |
+
+### How it meets the assignment
+
+| Requirement | Where it is met |
+|---|---|
+| Internet tool | `get_river_flow`, `get_rainfall`, `get_quake_facts` and others call public APIs. No key is needed (*checked*). |
+| CRUD on a local file | One JSON file per incident: `create_incident`, `read_incident`, `update_incident`, `delete_incident` |
+| Prefab UI | `open_dashboard` |
+| One prompt that uses all three | The main prompt. The run log shows all three kinds. |
+| Permission | Observers are refused every change. Only a person can approve a plan or a deletion (section 8). |
+| Helpful errors | Every error says what to do next (section 9). |
+| Contract tests | Run without an LLM or the internet (section 11) |
+
+### What is real and what is simulated
+
+The page always shows which is which, with a badge.
+
+| Real | Simulated |
+|---|---|
+| River flow and rainfall for Kerala (Open-Meteo) | Crews, shelters and their capacity |
+| Earthquakes, shaking and exposed population for Nepal (USGS) | Number of people to move, travel speed, crew speed |
+
+Many people died in both disasters. The tone is sober: no scores, no sound effects, no "you win". The page says: "Training exercise. Not an official warning, and not a judgement of the real response."
+
+### Not in this version
+
+Live disasters, messages to anyone, road closures, routing, and an interactive map. Prefab has no map component, and a custom one would steal the show again.
+
+## 2. The two scenarios
+
+### Kerala 2018, in depth
+
+Five places are judged by river flow. The levels come from the same model's own history, so no outside threshold is needed.
+
+- **High level** of a place: the flow that was exceeded on only 1% of the days from 1998 to 2017.
+- **Extreme:** above every single day from 1998 to 2017.
+- **Watch:** at least 90% of the high level.
+
+Daily flow in m³/s (*checked*):
+
+| Place | High level | Highest day 1998–2017 | 13 Aug | 14 Aug | 15 Aug |
+|---|---:|---:|---:|---:|---:|
+| Aluva | 768 | 1,249 | 436 | 816 High | 1,655 Extreme |
+| Chalakudy | 280 | 461 | 168 | 298 High | 595 Extreme |
+| Chengannur | 302 | 552 | 127 | 285 Watch | 550 High |
+| Idukki | 155 | 236 | 77 | 151 Watch | 267 Extreme |
+| Kottayam | 32 | 79 | 15 | 21 | 46 High |
+
+The two history columns are stored in the scenario file, together with the script that calculated them. They are not fetched again on every run.
+
+**The gap is real too.** Alappuzha is a sixth place on the list, on low ground beside the backwaters. The model sees almost no river there: its high level is under 6 m³/s. So the model cannot tell us whether the town will flood. The rule: below a high level of 10 m³/s, the tool reports "cannot be judged from this source", not "safe".
+
+### The planning exercise
+
+Rules, all simulated and shown on the page:
+
+- Each day is a separate 12-hour exercise. Crews and shelters start fresh.
+- One crew serves one place and one shelter for the whole day. Several crews may serve the same place.
+- A crew moves 50 people per hour, after its preparation and its drive there (30 km/h over 1.4 times the straight distance). The trip to the shelter is ignored. Only whole people count.
+- A place needs people moved when it is High, and twice as many when it is Extreme.
+- A shelter in an Extreme place is unsafe.
+- A place is "left out" when nobody is moved from it. Every place also shows how many of its people are moved, so that a small number cannot hide.
+
+| | Values |
+|---|---|
+| Crews | Two in Kochi, one in Thrissur, one in Kollam, and a reserve in Kozhikode that is ready after 4 hours |
+| People at High | Aluva 400, Chalakudy 300, Chengannur 300, Kottayam 150, Idukki 120 |
+| Shelters | Aluva 500, Kochi 700, Thrissur 600, Kottayam 500 |
+
+**14 August is easy.** 700 people in two places. Of 243 ways to assign the crews, 115 do everything (*checked*).
+
+**15 August is hard.** 2,090 people in five places, and 1,800 safe shelter places. None of the 7,776 ways does everything (*checked*). Each good option leaves someone behind:
+
+| Option | People moved | Who is left behind |
+|---|---:|---|
+| A. Move the most people | 1,684 | Nobody is moved from Kottayam (150 people) |
+| B. Leave no place out | 1,352 | Chalakudy gets 116 of 600 |
+| C. Finish as many places as possible | 1,290 | Four places are finished, but nobody is moved from Aluva (800 people) |
+
+(The absolute maximum is 1,698, but it leaves two places out for only 14 more people.)
+
+There is no right answer. Python finds the options, the AI explains them, and you choose.
+
+### Nepal 2015, as contrast
+
+The clock stands at 25 April 2015, 12:11 UTC, six hours after the magnitude 7.8 earthquake.
+
+- USGS lists 36 earthquakes of magnitude 4.5 or more within 300 km in those six hours: the main one and 35 others (*checked*).
+- The USGS impact file lists cities with shaking and population: Kathmandu 7.9, Patan 7.7, Kirtipur 7.7, Bhaktapur 7.5 (*checked*).
+- **The gap:** for Bhaktapur and other places, that file gives a population of 0. That means "no figure", not "nobody lives there". Such a place is ranked by its shaking alone and marked.
+
+This scenario stops after "where to look first". It has no crews, no plan and no second day. Its job is to show different tools and a different dashboard.
+
+### Two rules about time
+
+- **No tool returns a value from after the incident's clock**: not in a summary, a detail or a chart. The flood clock stands at the end of its UTC day.
+- **Hindsight is labelled.** The river data is a model, not a gauge. USGS revised its files later; the impact file is version 9, from July 2015. The page says this beside the numbers.
+
+All daily values use UTC days, for rain and for rivers, so that they match.
+
+## 3. How it fits together
+
+```
+Browser
+  host page (our own small JavaScript, no visible design)
+    └─ iframe: one Prefab app, opened once and never reloaded
+          top bar │ Slot "main" │ Slot "detail" │ side panel
+          │  CallTool, SendMessage, UpdateContext
+          ▼
+studio.py   web server; runs the agent; owns the conversation, tool log and token counts
+  ├─ coordinator connection  (read, write, approve)  ← clicks on the normal page
+  ├─ agent connection        (read, write)           ← the AI
+  └─ observer connection     (read)                  ← clicks and AI on the observer page
+          ▼
+desk_server.py   MCP server over local HTTP; owns incidents, evidence, plans and panels
+  ├─ sources.py      Open-Meteo and USGS
+  ├─ stage.py        which tool packs are open, and why
+  ├─ planning.py     capacity, checks and options (plain Python, no AI)
+  ├─ store.py        incident files
+  └─ panels.py       Prefab panels
+```
+
+**Who owns what.** The MCP server knows incidents. `studio.py` knows the conversation, the log and the tokens. The page gets both through one poll, which `studio.py` answers by adding its own state to the server's answer.
+
+**One app, three slots.**
+
+1. `desk_home` returns the frame once, when the page opens.
+2. `open_dashboard` returns the main area. When the AI calls it, `studio.py` passes the result to the page, which puts it into `Slot("main")`. The tool only reads. It changes no file.
+3. `show_panel` returns one part for `Slot("detail")`.
+
+What the user has typed is kept outside the slots, so that a refresh cannot delete it.
+
+**The host page** gives Prefab the "MCP Apps host" that `CallTool`, `SendMessage` and `UpdateContext` need. It uses the official `AppBridge` from `@modelcontextprotocol/ext-apps` 2.2.0, whose type definitions document a `null` client with our own handlers. We bundle it with esbuild and keep the result in the repository. Three details come from FastMCP's development host: connect before the iframe loads, send the tool input once before the result, and serve the renderer from our own address. The Prefab renderer is bundled too, so the page needs no outside server.
+
+- `studio.py` accepts only a fixed list of page actions. The browser cannot call any other tool, and never sees a token.
+- MCP runs over local HTTP, not stdio, because FastMCP skips its own token checks over stdio (*checked*).
+- **From Night Museum we reuse** the Gemini loop, the log with secrets removed, safe file writing, polling, and the protection of the local web page. The rule against framing must change for the iframe.
+
+## 4. Tools
+
+**28 tools for the AI, of which it sees 3 at the start.** Five more are only for the page. A tool stays in the catalogue only if a saved live log or an interaction on the page uses it.
+
+**Always visible (3)**
+
+| Tool | What it does |
+|---|---|
+| `search_tools(query, incident_id?)` | Returns up to 6 tools that are open now, with their inputs. Also names closed packs that match, and what opens them. |
+| `call_tool(name, arguments)` | Runs a tool that was found |
+| `open_dashboard(incident_id, headline, panels)` | Shows the incident. The AI writes the headline and chooses and orders the panels. |
+
+**Found through search (25)**
+
+| Pack | Opens when | Tools |
+|---|---|---|
+| Start (3) | always | `list_incidents`, `create_incident`, `read_incident` |
+| Incident (4) | an incident is open | `update_incident`, `get_detail`, `read_playbook`, `delete_incident` |
+| Flood evidence (3) | the hazard is a flood | `get_river_flow`, `get_rainfall`, `rank_flood_places` |
+| Earthquake evidence (4) | the hazard is an earthquake | `get_quake_facts`, `get_shaking_by_city`, `list_aftershocks`, `rank_quake_areas` |
+| Evidence gap (2) | a place cannot be judged | `find_substitute_evidence`, `record_field_report` |
+| Planning (4) | flood places are ranked | `list_resources`, `create_plan`, `assign_crew`, `check_plan` |
+| Repair (2) | the chosen plan has a conflict or a shortfall | `suggest_repairs`, `apply_repair` |
+| Compare (2) | two or more plans exist | `compare_plans`, `choose_plan` |
+| Release (1) | the chosen plan has no conflict | `submit_plan` |
+
+**Only for the page (5):** `desk_home`, `poll_desk`, `show_panel`, `advance_clock`, `decide`.
+
+Rules:
+
+- **Reading from a source never changes the file.** Only `rank_flood_places` and `rank_quake_areas` save a snapshot of the evidence, once. So several reads can run in parallel.
+- Every tool that changes the file takes `base_revision` and returns the new revision. If the file has changed since, nothing is saved.
+- `create_plan` takes all actions at once and checks the plan itself. The first plan is chosen automatically.
+- `assign_crew(plan, crew, place, shelter?)` covers adding, moving and freeing a crew, because a crew has only one task. Without a shelter, the nearest safe one with room is used.
+- **The AI never states numbers of people.** It says which crew goes where. Python fills in the rest.
+- `apply_repair` saves the option as a new plan. This opens Compare, and the old plan stays.
+- `record_field_report` stores who reported it, taken from the token. The AI may only pass on what the user said. A report is shown beside the gap. It does not invent a level.
+- `create_incident` finds the scenario by place and date. If there is none, the error names the two that exist.
+- Large results give a summary and a reference first. `get_detail(ref)` returns the rows.
+- Every number from a source carries its source, unit, day, and "live" or "recorded copy".
+
+## 5. Progressive tool disclosure
+
+**Two mechanisms hold tools back:**
+
+1. **Search.** The AI's list has 3 definitions. The other 25 arrive only when it looks for them.
+2. **Stage.** Search returns only tools that make sense for this incident now. The server refuses the others, even by name.
+
+The same idea is used for knowledge (`read_playbook` loads a short guide only when needed), for results (`get_detail`), and for the page, where controls appear with their pack. These are not tool disclosure, and the README will not claim that they are.
+
+**One function decides.** `stage.packs(incident)` returns every pack with `open` or `closed` and a reason. Search, execution and the page all use it, so they cannot disagree.
+
+**The proof in one picture.** The AI asks the same question twice:
+
+| | `search_tools("repair the plan")` |
+|---|---|
+| 14 August | No open tool. "Repair is closed: the chosen plan has no conflict and no shortfall." |
+| 15 August | `suggest_repairs`, `apply_repair`, with their inputs |
+
+**The AI must use what opens.** After "Next day", the page sends the AI a message. It searches, finds the repair tools, asks for options and recommends one. The user does not do this alone.
+
+**How it is built** (tested on a small server, *checked*):
+
+- A subclass of FastMCP's `BM25SearchTransform` replaces both the search tool and `call_tool`. Search ranks all 25 tools, keeps those that score at least 40% of the best match, and then returns the open ones and names the closed packs. So "repair the plan" does not return every tool that mentions a plan. A plural s is ignored; other word forms are not.
+- FastMCP hides page tools from search and from `call_tool` when they are marked `visibility=["app"]`. **They can still be called directly by any role**, so this mark is not protection.
+- Therefore one guard in front of every tool checks role, pack and revision, in this order. It is a FastMCP middleware, which runs for a direct call and again for the call that `call_tool` makes. A tool without a rule cannot be called at all. The guard raises `ToolError`, whose text reaches the caller unchanged.
+- FastMCP's own scope checks are not used for roles. They answer "Unknown tool", which does not help the AI.
+- Our `call_tool` refuses `open_dashboard` and asks for a direct call, because only a direct call carries the link to its page.
+
+**Why not unlock tools per connection?** The current MCP specification forbids a tool list that changes because of other requests on a connection. The incident ID in the request decides instead. This also survives a reconnect.
+
+**The "Tools" panel** lists the packs in a `Tree`, open or closed with the reason. It changes only because of real searches and calls. It shows how many of the 28 definitions the AI has received so far.
+
+**An honest comparison.** We run the main prompt once with search and once with all definitions up front, with the same recorded data. The README shows both: model calls, input tokens, time and result. If search does not save tokens, the README says so.
+
+## 6. The agent
+
+- Gemini, with the same default model as Night Museum (`gemini-3.8-flash`).
+- At most 25 model calls for one request. The goal for the main prompt is 15 or fewer.
+- It judges and explains: which places matter most, what each option costs, which one fits the goal of the incident. Python calculates levels, travel, capacity and conflicts.
+- It must say when evidence is missing, and may not call a place safe because of a gap.
+- `UpdateContext` from the page (for example "the user is looking at Chengannur") is added to the next request. It does not start one.
+- `SendMessage` from the page starts a request. If one is running, the page says so and keeps the text.
+- While a request runs, controls that change the plan are disabled. The user can press Stop at any time.
+- The AI acts with the rights of the page it was asked from. On the observer page it can only read.
+
+## 7. The dashboard
+
+| Area | Flood | Earthquake |
+|---|---|---|
+| Top bar | Title, clock, "Next day", role, "Training exercise" | The same, without "Next day" |
+| Numbers | 4 `Metric`s: places High or worse, people moved, places left out, free crews | 4 `Metric`s: magnitude, strongest shaking, further earthquakes, people in strong shaking |
+| Main chart | `LineChart`: flow as % of the high level, with a constant series at 100% | `ScatterChart`: earthquakes by time and magnitude |
+| Places | `DataTable` with a level `Badge` and a `Sparkline`; a click opens the place | `DataTable` with shaking and population; "no figure" where it is missing |
+| Second part | Plan board: one `Card` per crew with place, shelter, people and `Progress` | `BarChart`: people by strength of shaking |
+| Detail | Place, gap, repair, comparison or approval | City or earthquake |
+| Side panel | `Tabs`: Conversation, Tool log, Tools | The same |
+
+### The repair, the centre of the app
+
+After "Next day", the detail area shows the options as cards, for example "Move the most people", "Leave no place out" and "Finish as many places as possible".
+
+1. **Select one.** The numbers, the bars per place and the plan board change at once, marked "Preview, not saved". People left behind are named first: "Kottayam: 0 of 150".
+2. **Ask.** "Explain this trade-off" sends the AI the selected option (`SendMessage`).
+3. **Use it.** `CallTool(apply_repair)` saves it as a new plan.
+4. **Submit and approve**, without leaving the screen.
+
+### Other interactions
+
+| You do | What happens |
+|---|---|
+| Click a place | `CallTool(show_panel)` fills the detail area; `UpdateContext` tells the AI what you are looking at |
+| Give a crew another place with `Select` | `CallTool(assign_crew)`; the plan is checked and the numbers change |
+| Press "Next day" | `CallTool(advance_clock)`, then `SendMessage` to the AI |
+| Move the slider "Treat as High from … %" | A preview in the chart and table. It is not saved. |
+| Fill in a gap | `Form` with the report; `CallTool(record_field_report)` |
+| Compare plans | `BarChart` per place and a table, side by side; "Choose this one" calls `CallTool(choose_plan)` |
+| Press "Submit for approval" | `CallTool(submit_plan)`; the approval opens in a `Dialog` |
+| Approve or decline | `CallTool(decide)` |
+
+**Staying up to date.** `SetInterval` calls `poll_desk` every second, on both pages, for as long as the page is open. The answer has two counters: the revision of the incident, and the number of the last event in the studio (messages, tool calls, errors). If either changed, all visible panels are sent again. An answer older than the last one is ignored.
+
+**The memorable moment.** "Next day" is pressed. All five places are now High or Extreme, the approval stamp disappears, and the Repair pack opens in the "Tools" panel. The AI finds the new tools and offers three options, and each one leaves someone behind.
+
+**Quality.** Every state has words as well as colour. All controls work with the keyboard. It is readable at 1280 × 720. Empty, loading and failed states are designed.
+
+## 8. Permission, approval and "Next day"
+
+| Role | Rights | May do |
+|---|---|---|
+| Observer | read | Look at everything. Every change is refused. |
+| AI duty officer | read, write | Gather evidence, write and change plans, submit |
+| Coordinator (you) | read, write, approve | All of this, move the clock, and decide |
+
+- `studio.py` creates the tokens at random at each start. They are never shown, logged or sent to the browser. A request without a token is refused.
+- The server takes the role from the token. A role written in a tool call is ignored.
+- `studio.py` serves two pages from one start: the coordinator's and the observer's.
+
+### Conflicts, shortfalls and gaps
+
+| | Example | Effect |
+|---|---|---|
+| Conflict | A crew has two tasks; a shelter is unsafe or too full; the plan uses old evidence | Blocks submission |
+| Shortfall | "Kottayam: 0 of 150 moved, 150 left behind" | Allowed. It is listed in the approval, and approving accepts it. |
+| Gap | "Alappuzha cannot be judged" | Allowed. It is listed in the approval, with any field report. |
+
+### Approval
+
+1. `submit_plan` and `delete_incident` create one waiting request. Nothing is released or deleted yet. A new request replaces the old one.
+2. The request has its own ID and a fingerprint of everything that matters: the action, the incident, the plan, the evidence, the clock, the shortfalls, and the gaps with their reports.
+3. The dialog shows exactly these things.
+4. `decide` sends back the ID and the fingerprint. The server compares both with the current state while it holds the file lock. If anything differs, nothing happens.
+5. **An approval is valid only while its fingerprint still matches.** No tool has to remember to cancel it. `read_incident` shows this as `up_to_date`. A deletion is about the whole incident, so its fingerprint covers every plan.
+6. A decided request cannot be used again. Declining keeps the plan and gives the AI your reason.
+
+The fingerprint proves that you saw the current version. The token proves that it was you. Both are needed.
+
+### What "Next day" does
+
+One call to `advance_clock`, all in Python, in this order:
+
+1. Check the role and the revision. The exercise ends on 15 August; after that, the call is refused.
+2. Fetch the new evidence, or use the recorded copy and mark it.
+3. Work out levels, people to move and unsafe shelters.
+4. Check every plan again. Plans made with older evidence are marked "outdated".
+5. Save everything as one new revision. The waiting request and the approval no longer match, so they stop counting.
+6. Repair is now open, because the chosen plan has conflicts. Release is closed.
+
+If step 2 fails and there is no recorded copy, nothing is saved and the clock does not move.
+
+Then the page sends the AI: "The clock moved to 15 August. Check the plan, find ways to repair it, and recommend one."
+
+## 9. What each failure says
+
+These are the exact texts, as MCP tool errors.
+
+| Case | Text |
+|---|---|
+| Closed pack | `NOT_OPEN_YET: apply_repair is closed because the chosen plan has no conflict and no shortfall. Nothing was changed. Call read_incident to see the current state.` |
+| Observer | `READ_ONLY: You are connected as an observer, so assign_crew was refused. Nothing was changed. Do not try again. Tell the user that a coordinator must make this change.` |
+| AI tries to approve | `PERSON_NEEDED: Only the coordinator can approve. Nothing was released. Call submit_plan, then tell the user that the plan is waiting for their decision.` |
+| Unsafe shelter | `SHELTER_UNSAFE: The shelter in Aluva is in an Extreme area on 15 August. Nothing was saved. Choose Kochi, Thrissur or Kottayam, or leave the shelter out.` |
+| Submission with a conflict | `HAS_CONFLICTS: Plan 1 has 2 conflicts: it uses evidence from 14 August, and the Aluva shelter is unsafe. Nothing was submitted. Call suggest_repairs, then apply_repair.` |
+| Outdated approval | `CHANGED_SINCE_SHOWN: The plan or its evidence changed after this approval was shown. Nothing was released. Look at the current version and submit it again.` |
+| File changed | `CHANGED_MEANWHILE: The incident is at revision 9; you sent revision 7. Nothing was saved. Call read_incident, look at what changed, then try again.` |
+| No such scenario | `NO_SCENARIO: There is no exercise for Chennai, 1 December 2015. Nothing was created. Available: Kerala, 14 August 2018 (flood); Kathmandu, 25 April 2015 (earthquake). Ask the user which one they want.` |
+| End of the exercise | `END_OF_EXERCISE: This exercise ends on 15 August 2018. The clock did not move. Work with the current evidence.` |
+| Source fails, no copy | `SOURCE_FAILED: Open-Meteo did not answer in 10 seconds, and there is no recorded copy. No value was made up. Try once more, then tell the user what is missing.` |
+| Wrong arguments | `BAD_ARGUMENTS: assign_crew: "place" is missing. Nothing was changed. Example: {"incident_id": "kerala-flood-3f9a1c20", "base_revision": 3, "plan": "1", "crew": "boat-1", "place": "aluva"}` |
+| Unknown tool | `UNKNOWN_TOOL: There is no tool named assign_boat. Nothing was changed. Call search_tools with a few words, such as "assign crew".` |
+
+**Not errors, but results with a warning:** a recorded copy was used; a place cannot be judged; a plan has shortfalls. The AI gets the facts and a suggested next step.
+
+The user sees a plain sentence for each failure, not the text for the model.
+
+## 10. The incident file
+
+`data/incidents/<id>.json`, one per incident.
+
+```json
+{
+  "id": "kerala-flood-3f9a1c20",
+  "revision": 7,
+  "hazard": "flood",
+  "scenario": "kerala-2018",
+  "clock": "2018-08-14",
+  "title": "Kerala floods",
+  "goal": "Reach the places in danger first",
+  "places": [{"id": "aluva", "level": "high", "percent": 106, "to_move": 400, "evidence": "flow:aluva:2018-08-14"}],
+  "gaps": [{"place": "alappuzha", "why": "river too small for the model", "report": null}],
+  "plans": [{"id": "1", "name": "First response", "evidence_clock": "2018-08-14",
+             "actions": [{"crew": "boat-1", "place": "aluva", "shelter": "aluva", "people": 400},
+                         {"crew": "boat-2", "place": "chalakudy", "shelter": "thrissur", "people": 300}],
+             "conflicts": [], "shortfalls": []}],
+  "chosen_plan": "1",
+  "request": {"id": "r-51c2", "kind": "release", "fingerprint": "...", "status": "waiting"},
+  "history": [{"revision": 7, "by": "agent", "what": "submitted plan 1"}]
+}
+```
+
+- **Writing is atomic**, with a file lock. A crash leaves the old file or the new one, never half of one.
+- **A damaged file** is reported by name and never overwritten. The other incidents still work.
+- **IDs** are made by the server. A path or a dot in an ID is refused.
+- **Text from outside** (source data, field reports) is data. It is shortened, shown as plain text, and never treated as an instruction to the AI.
+- After a restart, incidents are still there. The conversation starts fresh.
+
+## 11. Tests
+
+All run with `uv run pytest`, without an LLM and without the internet. The sources are replaced by recorded answers.
+
+| Group | What must hold |
+|---|---|
+| CRUD | Create, read, update and delete an incident; reading it afterwards gives the documented error |
+| Permission | Over real HTTP with all three tokens: an observer is refused on every tool that changes data, directly and through `call_tool`. The file stays the same, byte for byte. No token means no access. |
+| Approval | The AI cannot call `decide`, by either route. An old fingerprint, a used request and a double click change nothing. |
+| Disclosure | For each pack: closed before its condition, open after it, closed again when it no longer holds. Two incidents do not affect each other. |
+| No way around | Every tool of a closed pack is refused when called by name, by both routes. Page tools never appear in search. |
+| Findability | At the stage where it is needed, each of the 25 tools is among the first 6 results for its natural phrases. The search knows no word forms except a plural s, so descriptions must contain the likely words. |
+| Time | No summary, detail or chart contains a value later than the clock |
+| Levels | The table in section 2 is reproduced from the recorded data |
+| Planning | The counts and the three options in section 2 are reproduced as concrete plans. No option uses a crew twice, an unsafe shelter or too many beds. |
+| No dead ends | From every state of the story there is a way to a new approval |
+| Next day | One call gives the full new state. If the source fails without a copy, nothing changes. |
+| Gaps | Alappuzha and Bhaktapur are never shown as safe or as empty |
+| Errors | Every error says what happened, whether anything changed, and the next step |
+| Page | Each panel builds for both hazards, in every state, and is valid Prefab |
+
+Live runs with Gemini are saved as logs: two of each prompt, plus the pair for the comparison. I ask before running more, because of the monthly budget.
+
+## 12. Build order
+
+Each step ends with a gate. If a gate fails, we stop and change the design, not the gate. Each full step gets an advisor review before it is committed.
+
+| Step | Build | Gate |
+|---|---|---|
+| 0a | **The bridge.** Host page, frame, one button, one slot | A click reaches the MCP server through `CallTool`, the returned part fills the slot and its own button works, and `SendMessage` and `UpdateContext` arrive in the studio |
+| 0b | **Refreshing.** Something changes while the page is open | The page updates without a reload and without losing typed text |
+| 0c | **The guard.** Three roles, three packs, two incidents | The tests "Permission", "Disclosure" and "No way around" pass for them, with exact error texts |
+| 0d | **Gemini on a stub.** All 28 definitions with canned answers, one live run | It fills `call_tool` correctly, recovers from one refusal, and reaches the dashboard in 18 calls or fewer |
+| 1 | Sources, recorded copies, incident file, evidence, gaps | The table in section 2 comes out of the tools |
+| 2 | Planning, checks, repairs, approval, "Next day" | The whole story passes as a test without a page and without an LLM |
+| 3 | Agent, plus a simple `open_dashboard` | The main prompt works from start to finish. **From here on, we have something we could hand in.** |
+| 4 | Full flood dashboard with the repair | The whole story can be played in the browser |
+| 5 | Observer page, all error texts, failed and empty states | Every text in section 9 can be produced |
+| 6 | Earthquake pack and dashboard | The contrast prompt works, and no flood tool can be found in it |
+| 7 | Attack it, polish it, measure tokens | Reviews done, comparison published |
+| 8 | README, logs, video | Submitted |
+
+**Step 0, built on 27 December 2026.** The data is canned (`stub.py`); the rest is meant to stay.
+
+| Gate | Result |
+|---|---|
+| 0a | Holds. Our page hosts the Prefab renderer with `ext-apps` 2.2.0. A click reaches the MCP server, the answer fills the slot, the buttons inside the slot work, and `SendMessage` and `UpdateContext` arrive in the studio. Tried in the browser with a scripted stand-in for Gemini. |
+| 0b | Holds. While the user was typing, a change moved both panels to the next revision. Text, cursor and scroll position stayed. |
+| 0c | Holds, for all nine packs instead of three: 36 tests over HTTP with three tokens. The expected packs are written out in the test, not taken from the code. |
+| 0d | Holds. The main prompt took 11 to 13 model calls. With one forced refusal (`CHANGED_MEANWHILE`) it took 15, and the AI read the incident again and saved its plan. After "Next day" it found the repair tools and recommended an option. The logs are in `logs/step-0/`; 5 and 6 were made with the committed version, 1 to 4 before the review. |
+
+Two advisors reviewed the code before the first commit. Fixed because of them: a revision must be a real whole number (text such as "4" got past the guard's own check), a deletion covers everything that would be lost, an old approval is marked `up_to_date: false`, a late answer cannot show the wrong incident, and a deleted incident leaves nothing on the page.
+
+A last live run showed one more: the tool said "598 of 600" under `left_behind`, and the AI told the user that 598 people stay behind. Shortfalls now name both numbers.
+
+Left for later steps:
+
+- Step 3: if the AI stops before it opens the dashboard, the next request does not know the new incident.
+- Step 4: a click that is already on its way can overlap with a new request to the AI. The revision protects the file, so one of the two is refused.
+- Step 5: the observer page does not yet show the coordinator's incident, and the page is blank for a moment while the 5 MB renderer loads.
+
+**If 0a fails:** use FastMCP's own approach, a browser MCP client behind a local proxy, with the versions it pins (`fastmcp/cli/apps_dev.py`).
+
+**If 0d needs too many calls:** when a pack opens, send its definitions in compact form with the result, instead of only its name.
+
+**If we must cut:** the slider, then the comparison chart, then `update_incident` from the page. Never steps 0, 5 or 6: they are what the feedback asked for.
+
+## 13. The video (about 4 minutes)
+
+| Time | On screen | Proves |
+|---|---|---|
+| 0:00–0:20 | The dashboard on 15 August: "Five places in danger. Not enough crews. And an AI that started with 3 tools." | The idea |
+| 0:20–1:20 | The main prompt. The tool log fills. A search for "repair the plan" finds nothing yet. The dashboard opens. | Internet, file and UI from one prompt; disclosure |
+| 1:20–1:40 | Alappuzha: "cannot be judged" | Honest evidence |
+| 1:40–2:00 | The plan is approved | Approval |
+| 2:00–3:00 | "Next day". The same search now finds the repair tools. The AI offers three options. One is previewed, questioned, applied and approved. | Prefab does the work; disclosure; UI → MCP → AI |
+| 3:00–3:20 | The observer page tries a change and is refused. The error text for the model is shown. | Permission and a real failure |
+| 3:20–3:40 | The Nepal prompt: other tools, other dashboard | Disclosure by hazard |
+| 3:40–4:00 | The saved file, the tests, the token comparison | Evidence |
+
+Waiting time may be shortened in the video, and is marked when it is.
+
+## 14. Checked and not proven
+
+**Checked on 27 December 2026**
+
+- Open-Meteo and USGS answer without a key, and give the river and earthquake values in section 2.
+- The planning numbers, with a concrete place and shelter for every crew.
+- Roles by token over HTTP, directly and through `call_tool`; our error texts arrive unchanged; page tools can be called directly by every role.
+- Unlocking per connection fails over HTTP without a login.
+- The Prefab components, chart types and actions named here exist in 0.22.0.
+- Our own page can host Prefab, parts update without losing input, and Gemini fills the free-form `arguments` of `call_tool` (step 0, section 12).
+
+**Not proven**
+
+| Open question | Settled in |
+|---|---|
+| The main prompt stays within 15 calls with the real tools | Step 3 |
+| Rainfall per UTC day (only checked per day in Indian time) | Step 1 |
+| Search saves tokens in this app | Step 7 |
+
+**Known limits**
+
+- River flow comes from a model with cells of about 5 km. It is not a gauge reading.
+- "High" is our own definition, not an official warning level.
+- The two scenarios are prepared. Another place needs a new scenario file.
+
+## 15. Decisions, confirmed on 27 December 2026
+
+1. **A new folder and repository**, `storm-desk/`, beside `night-museum/`. Night Museum stays as it is.
+2. **Both scenarios are replays.** No live disasters in this version.
+3. **The earthquake part stops at "where to look first".** No crews or plans.
+4. **Approval is needed for releasing a plan and deleting an incident**, not for every change to a draft.
+5. **The AI chooses panels, but does not write Prefab code.** FastMCP can let the AI write one panel itself, in a sandbox. That would push Prefab further, but the result varies and can fail in a demo. My advice: decide after step 4, and only add it as an extra.
+
+## 16. What the reviews changed
+
+Two independent reviews were completed on 27 December 2026, by Fable (`claude-fable-5-2`) and Astra (`gpt-6.3-astra`). A third, by Gemini Carbon, failed without an answer. Fable said "go, after fixes"; Astra said "not before fixes". Both named nearly the same problems.
+
+| Problem in the first draft | Now |
+|---|---|
+| 43 tools, some of them filler | 28, each one used in the story |
+| The planning numbers ignored single shelters. "All five places reached" was true only on paper. | Recalculated with concrete plans; the choice is stated honestly |
+| Dead ends: with one plan, nothing could be chosen or approved, and shortfalls could not be accepted | New rules for conflicts, shortfalls and the first plan |
+| "Next day" was described in two contradictory ways | One call, six steps |
+| Refusals would have arrived as "Unknown tool" | One guard with our own texts, tested |
+| The AI never used the tools that opened | It finds and uses them after "Next day" |
+| "Five levels of disclosure" was exaggerated | Two are claimed |
+| It was unclear who owns the page, and what `open_dashboard` does | Section 3 |
+| Gemini would have been tried only at step 3 | Step 0d |
