@@ -662,3 +662,13 @@ Outside the map nearly everything was black on white. The map did not change; th
 - **The request box stays free text.** The cards are the list to choose from; each one fills the box. A list instead of the box would hide what the app is about: the AI understands a request in the user's own words, and nothing is created for a place or a date that has no scenario.
 - **"Add your own scenario"** says what another flood or earthquake needs, and what is not possible without code.
 - **Two illustrations**, made with Gemini (Nano Banana) and named as such on the page. They are drawings in the colours of the app, without destroyed buildings or victims, because the exercise must not look like a photo of the real event. They are decoration, so a screen reader skips them. They stand only on the start page.
+
+## The copy for the web, built on 27 December 2026
+
+- **Files instead of a server.** The real app has one desk for one coordinator, so visitors of a hosted copy would click in the same exercise. A recording has no shared state, no key, no cost and nothing to attack. The price: only what was recorded can be done.
+- **The page is the same.** `publish.py` plays each saved run as a replay does, on the real MCP server, and keeps the answers to the calls of the page. `host/src/recorded.js` stands where `studio.py` stands, behind the same bridge (`page.js`), and gives the answers back at the time at which they came.
+- **A tree of scenes.** A scene begins with one click and has its pictures with their times. The next click is found by its tool and its exact arguments, as the button sends them, so a click in the wrong place finds nothing. Both decisions follow the same scene: the incident file is put back between them.
+- **What differs** is only what would be untrue: the start page, the sentence about tools that run again, and the end of the run.
+- **Prefab's page stays locked.** It can show a view from its own address, which on a public domain would let anybody make a link to a false notice. So its code is only text until a small script finds that it runs inside our page and without such an address.
+- **Each run gets a new id** in the browser, because Prefab keeps choices under the id of the incident. Without it, a second look would start with the choices of the first.
+- **Checks before writing:** no path of this computer, no e-mail address, no Google key. The same security headers as `studio.py`.

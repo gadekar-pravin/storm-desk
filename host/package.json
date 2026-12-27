@@ -2,9 +2,9 @@
   "name": "storm-desk-host",
   "private": true,
   "type": "module",
-  "description": "Builds host.js: the small page that lets Prefab talk to our MCP server.",
+  "description": "Builds host.js and recorded.js: the small pages that let Prefab talk to our MCP server, or to a recording of it.",
   "scripts": {
-    "build": "esbuild src/host.js --bundle --format=esm --target=es2022 --minify --legal-comments=eof --outfile=../static/host.js",
+    "build": "esbuild src/host.js src/recorded.js --bundle --format=esm --target=es2022 --minify --legal-comments=eof --outdir=../static",
     "fonts": "cp node_modules/@fontsource/barlow/files/barlow-latin-400-normal.woff2 node_modules/@fontsource/barlow/files/barlow-latin-500-normal.woff2 node_modules/@fontsource/barlow/files/barlow-latin-600-normal.woff2 node_modules/@fontsource/barlow-semi-condensed/files/barlow-semi-condensed-latin-600-normal.woff2 ../static/fonts/"
   },
   "dependencies": {

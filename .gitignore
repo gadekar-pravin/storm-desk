@@ -8,3 +8,5 @@ __pycache__/
 # everyday runs; the logs handed in live in named folders
 logs/run_*
 logs/mine/
+# the copy for the web; publish.py makes it
+site/

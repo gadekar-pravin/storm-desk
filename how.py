@@ -343,7 +343,7 @@ def part(title: str, text: str = "") -> None:
             Text(text)
 
 
-def page(watch: Callable[[str], object] | None) -> None:
+def page(watch: Callable[[str], object] | None, note: str = "") -> None:
     """The whole page. It is a part of the frame, so it opens at once and nothing goes on without it."""
     told = story()
     with Column(gap=8, css_class="mx-auto w-full max-w-5xl lg:pt-4"):
@@ -353,6 +353,8 @@ def page(watch: Callable[[str], object] | None) -> None:
                 "You describe a disaster. An AI finds the right tools, gathers real evidence, and writes a plan. You make the decisions.",
                 css_class="text-lg",
             )
+            if note:
+                Muted(note)
             if watch:
                 watch(told["id"])
         with Column(gap=4):

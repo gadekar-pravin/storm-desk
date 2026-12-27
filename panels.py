@@ -79,6 +79,12 @@ LEVELS = {
     "normal": "secondary",
 }
 FAST = 6  # times the speed of a saved run
+# What the copy on the web says instead: there the tools do not run again, and most changes are not possible.
+RECORDED = "This is a recorded demo of Storm Desk. Each scenario plays a real run with Gemini, including its tool calls and dashboard. You can look around, go to the next day, and approve or decline the plan. To make other changes, run Storm Desk on your own computer."
+FILM = "This recording shows a real run with Gemini. The dashboard appears as soon as the duty officer opens it."
+FULL_APP = "This page describes the full app, which runs on your own computer with a live AI. This website shows a recording of it."
+DECIDED = "Ends with your decision"
+THE_END = "The saved run ends here. If a plan is waiting for approval, you can still approve or decline it."
 BUSY = "{{ desk.running || moving }}"
 
 
@@ -134,8 +140,8 @@ def look() -> SetInterval:
     )
 
 
-def frame(coordinator: bool) -> PrefabApp:
-    """The page that is opened once and never loaded again."""
+def frame(coordinator: bool, films: dict[str, str] | None = None) -> PrefabApp:
+    """The page that is opened once and never loaded again. `films`: for the copy on the web (publish.py), the saved run of each scenario."""
     state = {
         "desk": {
             "event": -1,
@@ -200,17 +206,17 @@ def frame(coordinator: bool) -> PrefabApp:
             calls.window()
             if how.story():
                 with If("how"):
-                    how.page(watch if coordinator else None)
+                    how.page(watch if coordinator else None, FULL_APP if films else "")
             with If("!how"), Div(css_class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]"):
                 with Column(gap=4, css_class="min-w-0"):
                     with If("!main"):
-                        welcome(coordinator)
+                        welcome(coordinator, films)
                     Slot("main")
                 with Column(gap=3, css_class="min-w-0 lg:sticky lg:top-4 lg:self-start lg:max-h-screen lg:overflow-y-auto p-px"):
                     # Beside the tables, so that a click never moves them. On a narrow screen it comes up from the bottom, where it is seen.
                     with If("detail"), Div(css_class="sheet"):
                         Slot("detail")
-                    side(coordinator)
+                    side(coordinator, films is not None)
     return app
 
 
@@ -243,8 +249,21 @@ def request_box(css_class: str = "", example: str = "Ask the duty officer", box:
         Button("Send", button_type="submit", css_class="h-10", disabled="{{ !words || desk.running || moving }}")
 
 
-def scenario(scenario_id: str, s: dict) -> None:
-    """One card of the start page. It fills the request box, so that the user sees what the duty officer will read."""
+def play(replay: str, about: str = "") -> None:
+    """The two buttons that start a saved run."""
+    for label, fast in (("Play", False), (f"Play {FAST}× faster", True)):
+        Button(
+            label,
+            aria_label=f"{label}: {about}" if about else None,
+            variant="outline",
+            size="sm",
+            disabled=BUSY,
+            on_click=CallTool("start_replay", arguments={"replay": replay, "fast": fast}, on_error=SAY),
+        )
+
+
+def scenario(scenario_id: str, s: dict, film: str | None = None) -> None:
+    """One card of the start page. It fills the request box, so that the user sees what the duty officer will read, or it plays a recording."""
     where, _, asks = s["request"].partition(": ")
     if not asks:  # a new file without "place, date: text"
         where, asks = s["says"], s["request"]
@@ -254,9 +273,13 @@ def scenario(scenario_id: str, s: dict) -> None:
         with CardContent(css_class="flex flex-1 flex-col"), Column(gap=3, css_class="flex-1"):
             with Row(gap=2, align="center", justify="between", css_class="flex-wrap"):
                 Text(s["hazard"].capitalize(), css_class="font-semibold")
-                Muted(ENDS[s["hazard"]])
+                Muted(DECIDED if film and s["hazard"] == "flood" else ENDS[s["hazard"]])
             Heading(where, level=3, css_class="narrow text-2xl")
             Text(asks[:1].upper() + asks[1:], css_class="flex-1")
+            if film:
+                with Row(gap=3):
+                    play(film, where)
+                return
             Button(
                 f"Try the {s['hazard']}",
                 aria_label=f"Try the {s['hazard']}: {where}",
@@ -289,12 +312,28 @@ def your_own() -> None:
             Muted("A new type of disaster, such as a cyclone, requires new tools first. The README explains each step.")
 
 
-def welcome(coordinator: bool) -> None:
+def recorded(films: dict[str, str]) -> None:
+    """The start page of the copy on the web. It has no duty officer and no server, so it offers only what was recorded."""
+    with Column(gap=3):
+        Heading("Choose a saved run", level=2, css_class="text-4xl leading-tight")
+        Text(RECORDED, css_class="text-lg")
+    with Column(gap=2):
+        with Grid(columns={"default": 1, "md": 2}, gap=6):
+            for scenario_id, film in films.items():
+                scenario(scenario_id, evidence.SCENARIOS[scenario_id], film)
+        Muted("The images are illustrations created with Gemini.")
+
+
+def welcome(coordinator: bool, films: dict[str, str] | None = None) -> None:
     """What stands here while no incident is open: how to begin, and what is already saved."""
     with If("desk.incident_id"), Card(), CardContent():
         Muted("The dashboard is loading.")
     with Elif("desk.replay"), Column(gap=6, css_class="mx-auto w-full max-w-5xl lg:pt-8"):
-        progress()
+        progress(films is not None)
+    if films is not None:
+        with Else(), Column(gap=8, css_class="mx-auto w-full max-w-5xl lg:pt-8"):
+            recorded(films)
+        return
     with Else(), Column(gap=8, css_class="mx-auto w-full max-w-5xl lg:pt-8"):
         with Column(gap=3):
             Heading("No incident is open", level=2, css_class="text-4xl leading-tight")
@@ -317,14 +356,7 @@ def welcome(coordinator: bool) -> None:
                     CardTitle("Replay a saved run")
                     Muted("Replays without a new call to Gemini, so it also works without a key. Your saved incidents remain unchanged.")
                 with CardContent(), Column(gap=3), ForEach("desk.replays"), Row(gap=3, align="center", css_class="flex-wrap"):
-                    for label, fast in (("Play", False), (f"Play {FAST}× faster", True)):
-                        Button(
-                            label,
-                            variant="outline",
-                            size="sm",
-                            disabled=BUSY,
-                            on_click=CallTool("start_replay", arguments={"replay": "{{ $item.id }}", "fast": fast}, on_error=SAY),
-                        )
+                    play("{{ $item.id }}")
                     Text("{{ $item.title }}, {{ $item.size }}, saved on {{ $item.day }}")
         with If("desk.saved.length"), Card():
             with CardHeader():
@@ -364,7 +396,7 @@ SQUARE = {  # an open group is filled, a closed one is not
 }
 
 
-def progress() -> None:
+def progress(film: bool) -> None:
     """A run before its dashboard is there: how far it is, what was done, and what happens now."""
     with Column(gap=3):
         Heading(
@@ -380,7 +412,9 @@ def progress() -> None:
             )
             Text("Step {{ desk.replay.at }} of {{ desk.replay.of }}", css_class="whitespace-nowrap font-semibold")
         Text(
-            "What the duty officer says comes from the saved run. The tools actually run again using recorded evidence. The dashboard appears as soon as the duty officer opens it."
+            FILM
+            if film
+            else "What the duty officer says comes from the saved run. The tools actually run again using recorded evidence. The dashboard appears as soon as the duty officer opens it."
         )
     with Column(gap=0, css_class="work"):
         with If("desk.work.length"):
@@ -397,7 +431,7 @@ def progress() -> None:
             Text("Deciding the next step", css_class="text-base font-semibold")
 
 
-def rest_of_replay() -> None:
+def rest_of_replay(film: bool) -> None:
     """Stands in the place of the request box: a replay continues with what was asked in the saved run, and with nothing else."""
     with If("!desk.running"), Column(gap=3, css_class="rest border-t border-border pt-3"):
         with If("desk.replay.next && desk.replay.clock"):
@@ -407,7 +441,9 @@ def rest_of_replay() -> None:
             Text("{{ desk.replay.next }}", css_class="bg-muted px-3 py-2")
         with Elif("desk.replay.state == 'ended'"):
             Text(
-                "The saved run ends here. You can still approve, decline, or change the plan on this page. Nothing from the replay is saved."
+                THE_END
+                if film
+                else "The saved run ends here. You can still approve, decline, or change the plan on this page. Nothing from the replay is saved."
             )
         with Else():
             Text("This replay cannot continue. Close it and start it again.")
@@ -415,7 +451,7 @@ def rest_of_replay() -> None:
             Button("Continue", css_class="self-start", disabled=BUSY, on_click=ask("{{ desk.incident_id }}", "{{ desk.replay.next }}"))
 
 
-def side(coordinator: bool) -> None:
+def side(coordinator: bool, film: bool = False) -> None:
     """What the AI said, what it did, and which tools it has."""
     with Card(), CardContent(), Tabs(name="side", value="talk"):
         with Tab("Duty officer", value="talk"), Column(gap=3):
@@ -436,10 +472,10 @@ def side(coordinator: bool) -> None:
                 Text("There is no Gemini key, so the duty officer cannot answer. Everything else works.")
             if coordinator:
                 with If("desk.replay"):
-                    rest_of_replay()
+                    rest_of_replay(film)
                 with Elif("desk.incident_id"):
                     request_box()
-                with If("!desk.incident_id && !desk.messages.length"):
+                with If("!desk.incident_id && !desk.messages.length" if not film else "false"):
                     Muted("Your questions and the duty officer's answers appear here.")
             else:
                 with If("!desk.replay"):

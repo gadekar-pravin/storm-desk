@@ -37,6 +37,20 @@ The start page lists saved runs. **Play** shows one at the speed that Gemini had
 
 Two sessions come with Storm Desk, in [`replays/`](replays/): the whole flood, from the first request to the approval, and the earthquake. Your own newest runs (`logs/run_*`) are offered below them. A run fits only as long as the tools give the same results, and clicks between two requests, such as another place for a crew, are not in a log.
 
+### A copy for the web
+
+```
+uv run python publish.py
+```
+
+This plays the saved runs once on the real MCP server, records every answer that the browser would get, and writes them into the folder `site/`: files only, without a server, a key or an AI. Any host for static files can serve it, if it also sends the headers in `site/_headers` and serves `app.html` at `/app`; Cloudflare does both.
+
+- The page is the same Prefab page. The runs, the tool log, the details of the places, the previews of the repairs, **Next day** and both decisions work.
+- What was not recorded, such as giving a crew another place, is refused with a sentence that says so. No answer is made up.
+- A visitor shares nothing with other visitors, and nothing is saved.
+- Prefab's own page can show a view from its address. In the copy its code runs only inside the page of Storm Desk, so nobody can make a link that shows something else under your domain.
+- `publish.py` stops if it finds a path of this computer, an e-mail address or a Google key in the recording. Prefab's own page and the script in `static/` are not searched.
+
 ## How it works, on a page
 
 **How it works** in the top bar opens a page that explains Storm Desk with one of the saved runs:
@@ -141,7 +155,7 @@ What to expect:
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-why-sections/tests.txt`](logs/step-why-sections/tests.txt).
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-web-copy/tests.txt`](logs/step-web-copy/tests.txt).
 
 Complete runs with Gemini, with every model call, tool call and answer:
 
@@ -171,6 +185,7 @@ The other folders are from earlier build steps.
 | `calls.py` | The tool log and the window with the parameters and the result of a call |
 | `agent.py`, `studio.py`, `live.py` | The agent; the web page; one request in the terminal |
 | `replay.py`, `replays/` | Playing saved runs again; the runs that come with Storm Desk |
+| `publish.py`, `host/src/recorded.js` | The copy of the saved runs for the web, and what answers its clicks in the browser |
 | `scenarios/`, `recorded/`, `playbooks/` | The two exercises with their pictures, the recorded copies of the sources, and the rules the AI can read |
 | `scripts/` | Recording the sources again; the token comparison |
 | `host/`, `static/host.js` | The small page that hosts the Prefab app: its source, and the built file. Node is needed only to build it again. |
