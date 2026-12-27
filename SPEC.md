@@ -526,6 +526,8 @@ Two advisors reviewed it before the commit. Fixed because of them: an old headli
 
 An advisor reviewed it before the commit. Fixed because of that: two lines ran across shelters that they had nothing to do with, one of them the closed shelter in Aluva. A second review found names on top of each other when several crews go to one place. A third one looked at the pictures only: a line ran over the sea as if the boat went that way, and the name of a short line stood between two places.
 
+**After that polish, the main prompt and the second day were played with live Gemini.** All numbers were right, but the words had gaps. The rules of the AI now cover them: a recommendation says why it fits the goal and what the other options would cost; a conflict is told as the tool words it; a headline that says which places are Extreme names all of them; "every place is helped" is not said without the place that cannot be judged; two options are compared with both numbers, not with a difference that the AI worked out. The panel description now says that the totals belong in every dashboard with a plan. A replay of the second day followed all of these. It is one run, not a guarantee. The sentence about headlines was narrowed after it, so that an earthquake headline can still name only the first few places.
+
 **If 0a fails:** use FastMCP's own approach, a browser MCP client behind a local proxy, with the versions it pins (`fastmcp/cli/apps_dev.py`).
 
 **If 0d needs too many calls:** when a pack opens, send its definitions in compact form with the result, instead of only its name.

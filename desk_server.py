@@ -772,7 +772,7 @@ def open_dashboard(
     panels: Annotated[
         list[Literal["numbers", "chart", "places", "plan", "repair", "gaps"]],
         Field(
-            description="Which panels to show, most important first. chart: for a flood the rivers day by day; for an earthquake all further earthquakes, and the people by strength of shaking. plan: crews, shelters, and who is left behind. repair: the repair options side by side, for the user to try out.",
+            description="Which panels to show, most important first. numbers: the totals, such as people moved and places left out; it belongs in every dashboard with a plan. chart: for a flood the rivers day by day; for an earthquake all further earthquakes, and the people by strength of shaking. plan: crews, shelters, and who is left behind. repair: the repair options side by side, for the user to try out.",
             min_length=1,
             max_length=6,
         ),
