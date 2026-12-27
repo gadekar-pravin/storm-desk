@@ -138,7 +138,12 @@ def test_a_tool_works_only_while_its_pack_is_open(desk, flood, proxy):
             args = example(name, incident_id, 0)  # revision 0 is always old, so an open tool that changes something stops there
             ok, answer = desk("agent", name, proxy=proxy, **args)
             seen.add((pack, pack in open_now))
-            if pack not in open_now:
+            if pack not in open_now and name == "submit_plan" and "Repair" in open_now:
+                assert not ok and answer == (
+                    "HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and the shelter in aluva is in an Extreme area. "
+                    "Nothing was submitted. Call suggest_repairs, then apply_repair."
+                )
+            elif pack not in open_now:
                 assert not ok and answer.startswith(f"NOT_OPEN_YET: {name} is closed because "), (name, answer)
                 assert answer.endswith(". Nothing was changed. Call read_incident to see the current state.")
             elif "base_revision" in args:
@@ -153,7 +158,6 @@ def test_a_tool_works_only_while_its_pack_is_open(desk, flood, proxy):
     flood.step("rank_flood_places"), look(flood.id, RANKED)
     flood.step("create_plan", name="First", actions=FIRST), look(flood.id, RANKED | {"Release"})
     flood.step("advance_clock", role="coordinator"), look(flood.id, RANKED | {"Repair"})
-    assert "submit_plan is closed because the chosen plan has " in desk("agent", "submit_plan", **example("submit_plan", flood.id, 0))[1]
     flood.step("apply_repair", option="no-place-left-out"), look(flood.id, RANKED | {"Repair", "Compare", "Release"})
     assert seen == {(p, o) for p in stage.PACKS for o in (True, False)} - {("Start", False), ("Incident", False)}
 
@@ -334,5 +338,4 @@ def test_a_shortfall_cannot_be_misread(desk, flood):
     flood.step("rank_flood_places"), flood.step("create_plan", name="First", actions=FIRST)
     flood.step("advance_clock", role="coordinator")
     options = {o["option"]: o["left_behind"] for o in desk("agent", "suggest_repairs", incident_id=flood.id)[1]["options"]}
-    assert "chalakudy: 598 of 600 moved, 2 left behind" in options["most-people"]
-    assert "kottayam: 0 of 150 moved, 150 left behind" in options["most-people"]
+    assert options["most-people"] == ["aluva: 546 of 800 moved, 254 left behind", "kottayam: 0 of 150 moved, 150 left behind"]

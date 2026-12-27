@@ -1,6 +1,6 @@
 """The Storm Desk MCP server. Every call, by either route, passes one guard: role, then pack, then revision.
 
-The evidence is real (sources.py, evidence.py). Crews, shelters and repairs still come from stub.py until step 2.
+The evidence is real (sources.py, evidence.py). Crews, shelters and repairs are simulated (planning.py).
 """
 
 from __future__ import annotations
@@ -28,9 +28,10 @@ from pydantic import ValidationError as BadInput
 
 import evidence
 import panels as show
+import planning
+import sources
 import stage
 import store
-import stub
 
 MAX_FOUND = 6
 CLOSE_ENOUGH = 0.4  # a tool is a result only if it scores at least this share of the best match in the whole catalogue
@@ -76,11 +77,19 @@ def examine(name: str, args: dict) -> None:
     if pack := rule["pack"]:
         is_open, why = stage.packs(incident)[pack]
         if not is_open:
+            if name == "submit_plan" and (plan := stage.chosen(incident)):
+                raise has_conflicts(plan)
             raise ToolError(
                 f"NOT_OPEN_YET: {name} is closed because {why}. Nothing was changed. Call read_incident to see the current state."
             )
     if type(args.get("base_revision")) is int:  # anything else is refused by the input check
         store.check_revision(incident, args["base_revision"])
+
+
+def has_conflicts(plan: dict) -> ToolError:
+    return ToolError(
+        f"HAS_CONFLICTS: Plan {plan['id']} has {len(plan['conflicts'])} conflict(s): {', and '.join(plan['conflicts'])}. Nothing was submitted. Call suggest_repairs, then apply_repair."
+    )
 
 
 def explain(name: str, problem: BadInput) -> ToolError:
@@ -254,6 +263,30 @@ def plan_of(incident: dict, plan_id: str) -> dict:
     )
 
 
+def safe_shelter(incident: dict, shelter: str | None) -> None:
+    if shelter in (closed := planning.unsafe(incident)):
+        safe = [s["id"].capitalize() for s in evidence.SCENARIOS[incident["scenario"]]["shelters"] if s["id"] not in closed]
+        raise ToolError(
+            f"SHELTER_UNSAFE: The shelter in {shelter.capitalize()} is in an Extreme area on {planning.day(incident['clock'])}. Nothing was saved. Choose {', '.join(safe[:-1])} or {safe[-1]}, or leave the shelter out."
+        )
+
+
+def outcome(plan: dict, incident: dict) -> dict:
+    """What a plan achieves, with those who are left behind."""
+    plan, need = planning.check(plan, incident), planning.needs(incident)
+    got = planning.moved(plan, need)
+    return {
+        "plan": plan["id"],
+        "name": plan["name"],
+        "people_moved": sum(got.values()),
+        "people_to_move": sum(need.values()),
+        "moved_by_place": {p: got[p] for p, n in need.items() if n},
+        "conflicts": plan["conflicts"],
+        "shortfalls": plan["shortfalls"],
+        "idle": plan["idle"],
+    }
+
+
 def known_place(incident: dict, place: str) -> None:
     if place not in {p["id"] for p in incident["places"]}:
         raise ToolError(
@@ -354,7 +387,7 @@ def get_detail(
 @tool(incident_id=AN_ID)
 def read_playbook(incident_id: Id) -> dict:
     """Read the short playbook: guidance and advice on good practice for this kind of disaster."""
-    return {"guide": stub.PLAYBOOK[store.load(incident_id)["hazard"]]}
+    return {"guide": (sources.HERE / "playbooks" / f"{store.load(incident_id)['hazard']}.md").read_text(encoding="utf-8")}
 
 
 @tool("write", incident_id=AN_ID, base_revision=3, reason="Opened by mistake")
@@ -407,7 +440,7 @@ def judge(i: dict, seen: dict) -> None:
     i["evidence"] = seen
     i["places"], gaps = evidence.flood_places(i["scenario"], seen) if i["hazard"] == "flood" else evidence.quake_places(seen)
     i["gaps"] = with_reports(gaps, i["gaps"])
-    i["plans"] = [stub.check(p, i) for p in i["plans"]]
+    i["plans"] = [planning.check(p, i) for p in i["plans"]]
 
 
 def gathered(incident_id: str) -> dict:
@@ -530,18 +563,19 @@ def record_field_report(
 def list_resources(incident_id: Id) -> dict:
     """List the resources: available crews (boats) and shelters with their free capacity."""
     i = store.load(incident_id)
-    unsafe = {p["id"] for p in i["places"] if p["level"] == "extreme"}
+    s, closed, can = evidence.SCENARIOS[i["scenario"]], planning.unsafe(i), planning.capacity(i["scenario"])
+    places = [p for p, n in planning.needs(i).items() if n]
     return {
         "simulated": True,
-        "crews": [{"crew": c, "people_per_day": n} for c, n in stub.CREWS.items()],
-        "shelters": [{"shelter": s, "beds": n, "safe": s not in unsafe} for s, n in stub.SHELTERS.items()],
-        "rule": "One crew serves one place and one shelter for the whole day.",
+        "crews": [{"crew": c["id"], "home": c["home"], "people_per_day": {p: can[c["id"]][p] for p in places}} for c in s["crews"]],
+        "shelters": [{"shelter": x["id"], "beds": x["beds"], "safe": x["id"] not in closed} for x in s["shelters"]],
+        "rule": "One crew serves one place and one shelter for the whole day. Several crews may serve the same place.",
     }
 
 
 def set_plan(i: dict, plan: dict) -> dict:
     """Check a plan and put it in its place, or add it."""
-    plan = stub.check(plan, i)
+    plan = planning.check(plan, i)
     i["plans"] = (
         [plan if p["id"] == plan["id"] else p for p in i["plans"]]
         if any(p["id"] == plan["id"] for p in i["plans"])
@@ -578,13 +612,14 @@ def create_plan(
     """Create and save a response plan: assign all crews to places at once. The plan is checked for conflicts and shortfalls."""
     with store.change(incident_id, base_revision, who()[0], f"created the plan {name}") as i:
         for a in actions:
-            known_place(i, a.place)
+            known_place(i, a.place), safe_shelter(i, a.shelter)
         if twice := [c for c, n in Counter(a.crew for a in actions).items() if n > 1]:
             raise ToolError(
                 f"CREW_TWICE: {', '.join(twice)} has more than one task. Nothing was saved. Give each crew one place, and send the whole plan again."
             )
         plan = set_plan(
-            i, {"id": next_id(i), "name": name, "evidence_clock": i["clock"], "actions": stub.fill([a.model_dump() for a in actions], i)}
+            i,
+            {"id": next_id(i), "name": name, "evidence_clock": i["clock"], "actions": planning.fill(i, [a.model_dump() for a in actions])},
         )
     return short(i) | {"plan": plan}
 
@@ -598,13 +633,13 @@ def assign_crew(
     place: Annotated[str | None, Field(description="The new place, or null to free the crew")],
     shelter: Shelter | None = None,
 ) -> dict:
-    """Assign one crew in a plan: send a crew (boat) to a place, move it, or free it."""
+    """Assign one crew in a plan: send a crew (boat) to a place, move it, or free it. The other crews keep their place and shelter; all numbers are worked out again."""
     with store.change(incident_id, base_revision, who()[0], f"assigned {crew}") as i:
         old = plan_of(i, plan)
         if place is not None:
-            known_place(i, place)
+            known_place(i, place), safe_shelter(i, shelter)
         tasks = [a for a in old["actions"] if a["crew"] != crew] + ([{"crew": crew, "place": place, "shelter": shelter}] if place else [])
-        new = set_plan(i, old | {"actions": stub.fill(tasks, i)})
+        new = set_plan(i, old | {"evidence_clock": i["clock"], "actions": planning.fill(i, tasks)})
     return short(i) | {"plan": new}
 
 
@@ -612,8 +647,7 @@ def assign_crew(
 def check_plan(incident_id: Id, plan: str) -> dict:
     """Check a plan for conflicts and shortfalls against the current evidence."""
     i = store.load(incident_id)
-    p = stub.check(plan_of(i, plan), i)
-    return {"plan": plan, "conflicts": p["conflicts"], "shortfalls": p["shortfalls"]}
+    return outcome(plan_of(i, plan), i)
 
 
 # Repair
@@ -621,38 +655,44 @@ def check_plan(incident_id: Id, plan: str) -> dict:
 def suggest_repairs(incident_id: Id) -> dict:
     """Suggest repair options for a broken plan: ways to fix its conflicts and shortfalls, with who would be left behind."""
     i = store.load(incident_id)
-    if evidence.SCENARIOS[i["scenario"]]["next_clock"] != i["clock"]:
-        return {"options": [], "note": "Use assign_crew to send a free crew to the place with the shortfall."}
-    need = {p["id"]: p["to_move"] for p in i["places"]}
-    out = []
-    for key, (name, acts) in stub.OPTIONS.items():
-        moved = {p: sum(a[3] for a in acts if a[1] == p) for p in need}
+    found, top = planning.options(i)
+    need, out = planning.needs(i), []
+    for o in found:
+        got = planning.moved(o, need)
         out.append(
-            {
-                "option": key,
-                "name": name,
-                "people_moved": sum(moved.values()),
-                "of": sum(need.values()),
-                "left_behind": stub.left_behind(need, moved),
+            o
+            | {
+                "people_moved": sum(got.values()),
+                "people_to_move": sum(need.values()),
+                "left_behind": planning.left_behind(need, got),
+                "same_as_chosen_plan": o["actions"] == (stage.chosen(i) or {}).get("actions"),
             }
         )
-    return {"options": out, "note": "No option helps everyone. Explain the choice; the user decides."}
+    if not out:
+        note = "Nobody has to be moved from the ranked places."
+    elif any(not o["left_behind"] for o in out):
+        note = "The first option moves everyone who has to be moved from the ranked places."
+    else:
+        note = "No option helps everyone. Explain the choice; the user decides."
+    if out and out[0]["people_moved"] < top:
+        note += f" A plan that moves {top} people exists, but it leaves more places out. That is why {out[0]['name']!r} stops at {out[0]['people_moved']}."
+    if i["gaps"]:
+        note += f" Not covered, because it cannot be judged: {', '.join(g['place'] for g in i['gaps'])}."
+    return {"simulated": True, "revision": i["revision"], "options": out, "most_people_any_plan_can_move": top, "note": note}
 
 
 @tool("write", incident_id=AN_ID, base_revision=6, option="no-place-left-out")
 def apply_repair(incident_id: Id, base_revision: Revision, option: Literal["most-people", "no-place-left-out", "finish-places"]) -> dict:
     """Apply one repair option: save it as a new plan and choose it. The old, broken plan stays."""
+    found = {o["option"]: o for o in planning.options(store.load(incident_id))[0]}
     with store.change(incident_id, base_revision, who()[0], f"applied the repair {option}") as i:
-        name, acts = stub.OPTIONS[option]
-        plan = set_plan(
-            i,
-            {
-                "id": next_id(i),
-                "name": name,
-                "evidence_clock": i["clock"],
-                "actions": [dict(zip(("crew", "place", "shelter", "people"), a, strict=True)) for a in acts],
-            },
-        )
+        if option not in found:
+            raise ToolError(
+                f"NO_OPTION: {option} is not offered now. Nothing was saved. "
+                + (f"Another option gives the same plan. Use one of: {', '.join(found)}." if found else "Nobody has to be moved.")
+            )
+        o = found[option]
+        plan = set_plan(i, {"id": next_id(i), "name": o["name"], "evidence_clock": i["clock"], "actions": o["actions"]})
         i["chosen_plan"] = plan["id"]
     return short(i) | {"plan": plan}
 
@@ -662,18 +702,7 @@ def apply_repair(incident_id: Id, base_revision: Revision, option: Literal["most
 def compare_plans(incident_id: Id, plans: Annotated[list[str], Field(min_length=2, max_length=3)]) -> dict:
     """Compare two or three plans side by side: people moved, conflicts and shortfalls."""
     i = store.load(incident_id)
-    return {
-        "plans": [
-            {
-                "plan": p["id"],
-                "name": p["name"],
-                "people_moved": sum(a["people"] for a in p["actions"]),
-                "conflicts": p["conflicts"],
-                "shortfalls": p["shortfalls"],
-            }
-            for p in (plan_of(i, x) for x in plans)
-        ]
-    }
+    return {"plans": [outcome(plan_of(i, x), i) for x in dict.fromkeys(plans)]}
 
 
 @tool("write", incident_id=AN_ID, base_revision=7, plan="2")
@@ -690,7 +719,7 @@ def fingerprint(i: dict, kind: str) -> str:
     if kind == "delete":  # everything that would be lost
         matters = [kind, {k: v for k, v in i.items() if k not in ("revision", "history", "request")}]
     else:
-        matters = [kind, i["id"], i["clock"], i["places"], i["gaps"], stage.chosen(i)]
+        matters = [kind, i["id"], i["goal"], i["clock"], i["places"], i["gaps"], stage.chosen(i)]
     return hashlib.sha256(json.dumps(matters, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
 
 
@@ -704,7 +733,14 @@ def standing(i: dict) -> dict:
 
 
 def request(i: dict, kind: str, reason: str) -> dict:
-    return {"id": f"r-{os.urandom(4).hex()}", "kind": kind, "reason": reason, "fingerprint": fingerprint(i, kind), "status": "waiting"}
+    return {
+        "id": f"r-{os.urandom(4).hex()}",
+        "kind": kind,
+        "reason": reason,
+        "fingerprint": fingerprint(i, kind),
+        "status": "waiting",
+        "answer": None,
+    }
 
 
 @tool("write", incident_id=AN_ID, base_revision=4, reason="All people in danger can be moved")
@@ -713,8 +749,14 @@ def submit_plan(
 ) -> dict:
     """Submit the chosen plan for approval and release. Nothing is released until the coordinator approves it on the page."""
     with store.change(incident_id, base_revision, who()[0], "submitted the plan") as i:
+        plan = set_plan(i, stage.chosen(i))  # checked once more, in case the file is older than a rule
+        if plan["conflicts"]:
+            raise has_conflicts(plan)
         i["request"] = request(i, "release", reason)
-    return short(i) | {"status": "waiting for the coordinator's decision. Nothing is released yet."}
+    return short(i) | {
+        "status": "waiting for the coordinator's decision. Nothing is released yet.",
+        "approving_accepts": {"shortfalls": plan["shortfalls"], "gaps": i["gaps"], "crews_that_move_nobody": plan["idle"]},
+    }
 
 
 # Shown to the user
@@ -756,7 +798,9 @@ def advance_clock(incident_id: Id, base_revision: Revision) -> dict:
     now = store.load(incident_id)
     later = evidence.SCENARIOS[now["scenario"]]["next_clock"]
     if later in (None, now["clock"]):
-        raise ToolError(f"END_OF_EXERCISE: This exercise ends on {now['clock']}. The clock did not move. Work with the current evidence.")
+        raise ToolError(
+            f"END_OF_EXERCISE: This exercise ends on {planning.day(now['clock'])} {now['clock'][:4]}. The clock did not move. Work with the current evidence."
+        )
     seen = evidence.gather(now["scenario"], later)
     with store.change(incident_id, base_revision, who()[0], "moved the clock to the next day") as i:
         i["clock"] = later
@@ -765,7 +809,13 @@ def advance_clock(incident_id: Id, base_revision: Revision) -> dict:
 
 
 @tool("decide", page=True, incident_id=AN_ID, request_id="r-51c2aa10", fingerprint_shown="...", decision="approve")
-def decide(incident_id: Id, request_id: str, fingerprint_shown: str, decision: Literal["approve", "decline"]) -> dict:
+def decide(
+    incident_id: Id,
+    request_id: str,
+    fingerprint_shown: str,
+    decision: Literal["approve", "decline"],
+    reason: Annotated[str | None, Field(description="Why it was declined; the AI is told", max_length=200)] = None,
+) -> dict:
     """The coordinator's decision on the waiting request."""
     with store.lock():  # deliberately without a revision: the fingerprint says whether anything that matters has changed
         i = store.load(incident_id)
@@ -780,6 +830,7 @@ def decide(incident_id: Id, request_id: str, fingerprint_shown: str, decision: L
             store.file(incident_id).unlink()
             return {"deleted": incident_id}
         r["status"] = "approved" if decision == "approve" else "declined"
+        r["answer"] = reason
         if decision == "approve":
             i["released"] = {"plan": i["chosen_plan"], "fingerprint": r["fingerprint"]}
         i["revision"] += 1

@@ -7,7 +7,7 @@ A course assignment: a training exercise for emergency planners, with an AI agen
 ## Conventions the code follows
 
 - The shortest code that meets the spec. Nothing is built for a later step.
-- `stub.py` holds canned answers for planning until step 2 replaces it. `recorded/` holds raw answers of the sources.
+- Crews, shelters and people to move are simulated on purpose (`planning.py`, `scenarios/`). `recorded/` holds raw answers of the sources.
 - Refusals are `ToolError`s that say what happened, whether anything changed, and what to do next.
 
 ## Never flag

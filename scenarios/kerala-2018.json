@@ -62,5 +62,74 @@
       "high": 5.71,
       "record": 13.42
     }
+  ],
+  "rules": {
+    "hours": 12,
+    "people_per_hour": 50,
+    "km_per_hour": 30,
+    "detour": 1.4
+  },
+  "crews": [
+    {
+      "id": "boat-1",
+      "home": "kochi",
+      "lat": 9.93,
+      "lon": 76.27,
+      "ready_after_hours": 0
+    },
+    {
+      "id": "boat-2",
+      "home": "kochi",
+      "lat": 9.93,
+      "lon": 76.27,
+      "ready_after_hours": 0
+    },
+    {
+      "id": "boat-3",
+      "home": "thrissur",
+      "lat": 10.53,
+      "lon": 76.21,
+      "ready_after_hours": 0
+    },
+    {
+      "id": "boat-4",
+      "home": "kollam",
+      "lat": 8.89,
+      "lon": 76.61,
+      "ready_after_hours": 0
+    },
+    {
+      "id": "reserve",
+      "home": "kozhikode",
+      "lat": 11.25,
+      "lon": 75.78,
+      "ready_after_hours": 4
+    }
+  ],
+  "shelters": [
+    {
+      "id": "aluva",
+      "lat": 10.12,
+      "lon": 76.35,
+      "beds": 500
+    },
+    {
+      "id": "kochi",
+      "lat": 9.93,
+      "lon": 76.27,
+      "beds": 700
+    },
+    {
+      "id": "thrissur",
+      "lat": 10.53,
+      "lon": 76.21,
+      "beds": 600
+    },
+    {
+      "id": "kottayam",
+      "lat": 9.59,
+      "lon": 76.52,
+      "beds": 500
+    }
   ]
 }

@@ -1,6 +1,6 @@
 # Storm Desk: specification
 
-**Status:** approved on 27 December 2026. Steps 0 and 1 are built and their gates hold (section 12).
+**Status:** approved on 27 December 2026. Steps 0 to 2 are built and their gates hold (section 12).
 
 Facts marked *checked* were tested on 27 December 2026 against the live data sources, or with `prefab-ui` 0.22.0 and `fastmcp` 4.2.11. Section 14 lists what is not proven.
 
@@ -104,11 +104,11 @@ Rules, all simulated and shown on the page:
 
 | Option | People moved | Who is left behind |
 |---|---:|---|
-| A. Move the most people | 1,684 | Nobody is moved from Kottayam (150 people) |
-| B. Leave no place out | 1,352 | Chalakudy gets 116 of 600 |
+| A. Move the most people | 1,686 | Aluva gets 546 of 800, and nobody is moved from Kottayam (150 people) |
+| B. Leave no place out | 1,352 | Aluva gets 546 of 800, and Chalakudy gets 116 of 600 |
 | C. Finish as many places as possible | 1,290 | Four places are finished, but nobody is moved from Aluva (800 people) |
 
-(The absolute maximum is 1,698, but it leaves two places out for only 14 more people.)
+(The absolute maximum is 1,700, but it leaves two places out for only 14 more people. Option A gives up at most 1% of the maximum to leave fewer places out. Of equally good plans, the one that sends the fewest crews of the chosen plan to another place is offered. Two options with the same plan are shown as one.)
 
 There is no right answer. Python finds the options, the AI explains them, and you choose.
 
@@ -204,7 +204,7 @@ Rules:
 - `find_substitute_evidence` gives the rain in the place and the level of the nearest judged place, or the shaking and the nearest place with a figure. Each says why it does not close the gap.
 - Every tool that changes the file takes `base_revision` and returns the new revision. If the file has changed since, nothing is saved.
 - `create_plan` takes all actions at once and checks the plan itself. The first plan is chosen automatically.
-- `assign_crew(plan, crew, place, shelter?)` covers adding, moving and freeing a crew, because a crew has only one task. Without a shelter, the nearest safe one with room is used.
+- `assign_crew(plan, crew, place, shelter?)` covers adding, moving and freeing a crew, because a crew has only one task. Without a shelter, the nearest safe one with room is used. All numbers are worked out again with the current evidence, so the plan no longer counts as outdated. The other crews keep their shelter, also an unsafe one, which stays a conflict.
 - **The AI never states numbers of people.** It says which crew goes where. Python fills in the rest.
 - `apply_repair` saves the option as a new plan. This opens Compare, and the old plan stays.
 - `record_field_report` stores who reported it, taken from the token. The AI may only pass on what the user said. A report is shown beside the gap. It does not invent a level.
@@ -313,14 +313,14 @@ After "Next day", the detail area shows the options as cards, for example "Move 
 
 | | Example | Effect |
 |---|---|---|
-| Conflict | A crew has two tasks; a shelter is unsafe or too full; the plan uses old evidence | Blocks submission |
+| Conflict | A crew has two tasks; a shelter is unsafe or too full; more people than a crew can move or a place needs; the plan uses old evidence; it moves nobody | Blocks submission |
 | Shortfall | "Kottayam: 0 of 150 moved, 150 left behind" | Allowed. It is listed in the approval, and approving accepts it. |
 | Gap | "Alappuzha cannot be judged" | Allowed. It is listed in the approval, with any field report. |
 
 ### Approval
 
 1. `submit_plan` and `delete_incident` create one waiting request. Nothing is released or deleted yet. A new request replaces the old one.
-2. The request has its own ID and a fingerprint of everything that matters: the action, the incident, the plan, the evidence, the clock, the shortfalls, and the gaps with their reports.
+2. The request has its own ID and a fingerprint of everything that matters: the action, the incident and its goal, the plan, the evidence, the clock, the shortfalls, and the gaps with their reports.
 3. The dialog shows exactly these things.
 4. `decide` sends back the ID and the fingerprint. The server compares both with the current state while it holds the file lock. If anything differs, nothing happens.
 5. **An approval is valid only while its fingerprint still matches.** No tool has to remember to cancel it. `read_incident` shows this as `up_to_date`. A deletion is about the whole incident, so its fingerprint covers every plan.
@@ -353,7 +353,7 @@ These are the exact texts, as MCP tool errors.
 | Observer | `READ_ONLY: You are connected as an observer, so assign_crew was refused. Nothing was changed. Do not try again. Tell the user that a coordinator must make this change.` |
 | AI tries to approve | `PERSON_NEEDED: Only the coordinator can approve. Nothing was released. Call submit_plan, then tell the user that the plan is waiting for their decision.` |
 | Unsafe shelter | `SHELTER_UNSAFE: The shelter in Aluva is in an Extreme area on 15 August. Nothing was saved. Choose Kochi, Thrissur or Kottayam, or leave the shelter out.` |
-| Submission with a conflict | `HAS_CONFLICTS: Plan 1 has 2 conflicts: it uses evidence from 14 August, and the Aluva shelter is unsafe. Nothing was submitted. Call suggest_repairs, then apply_repair.` |
+| Submission with a conflict | `HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and the shelter in aluva is in an Extreme area. Nothing was submitted. Call suggest_repairs, then apply_repair.` |
 | Outdated approval | `CHANGED_SINCE_SHOWN: The plan or its evidence changed after this approval was shown. Nothing was released. Look at the current version and submit it again.` |
 | File changed | `CHANGED_MEANWHILE: The incident is at revision 9; you sent revision 7. Nothing was saved. Call read_incident, look at what changed, then try again.` |
 | No such scenario | `NO_SCENARIO: There is no exercise for Chennai, 1 December 2015. Nothing was created. Available: Kerala, 14 August 2018 (flood); Kathmandu, 25 April 2015 (earthquake). Ask the user which one they want.` |
@@ -440,7 +440,7 @@ Each step ends with a gate. If a gate fails, we stop and change the design, not 
 | 7 | Attack it, polish it, measure tokens | Reviews done, comparison published |
 | 8 | README, logs, video | Submitted |
 
-**Step 0, built on 27 December 2026.** The data is canned (`stub.py`); the rest is meant to stay.
+**Step 0, built on 27 December 2026.** The data was canned (`stub.py`, gone since step 2); the rest is meant to stay.
 
 | Gate | Result |
 |---|---|
@@ -460,9 +460,13 @@ Left for later steps:
 - Step 4: a click that is already on its way can overlap with a new request to the AI. The revision protects the file, so one of the two is refused.
 - Step 5: the observer page does not yet show the coordinator's incident, and the page is blank for a moment while the 5 MB renderer loads.
 
-**Step 1, built on 27 December 2026.** The evidence is real; crews, shelters and repairs are still canned until step 2. The table in section 2 comes out of the tools, by test (typed in by hand, from recorded copies) and live. The tests in `tests/test_evidence.py` also cover failing sources, the time rule, gaps, the incident file and damaged files.
+**Step 1, built on 27 December 2026.** The evidence is real. The table in section 2 comes out of the tools, by test (typed in by hand, from recorded copies) and live. The tests in `tests/test_evidence.py` also cover failing sources, the time rule, gaps, the incident file and damaged files.
 
 Two advisors reviewed it before the commit. Fixed because of them: the model's meaningless number for Alappuzha could be read before the ranking; a doubled day could replace a value; the 10 seconds were not a firm limit; ranking twice fetched twice; files with wrong types passed as good; and the simulated number of people stood under a real source.
+
+**Step 2, built on 27 December 2026.** `planning.py` replaces the canned plans. The whole story runs as one test without a page and without an LLM: plan, approval, "Next day", three repairs, comparison, decline, new approval (`tests/test_planning.py`). The numbers in section 2 were also calculated with a second method (all cuts, with numpy); that changed option A from 1,684 to 1,686 and the maximum from 1,698 to 1,700, because the first exploration did not try every order. The search takes about 0.15 seconds.
+
+Two advisors reviewed it before the commit. Fixed because of them: a new goal did not cancel an approval; a plan from an older file was not checked again; a repair note said "This helps everyone" although Alappuzha cannot be judged; and nothing explained why "Move the most people" stops at 1,686 of 1,700.
 
 **If 0a fails:** use FastMCP's own approach, a browser MCP client behind a local proxy, with the versions it pins (`fastmcp/cli/apps_dev.py`).
 
