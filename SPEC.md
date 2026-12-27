@@ -637,3 +637,11 @@ Outside the map nearly everything was black on white. The map did not change; th
 - **One choice, three parts.** The list of steps, the picture and the text share the state `how_step`, like the repairs and the map.
 - **Facts from the logs.** `story()` reads the calls, the groups that were open and the tools received from `replays/`, the token counts from `logs/step-7/` and the refusal from `logs/step-0/`. The refusal comes from an early server; its words are still the same, and a test compares them. If a log is missing, the button is left out and everything else works.
 - **The sentences are ours.** A test checks that the groups they name are the groups that opened in the log.
+
+## The tool log, new on 27 December 2026
+
+- **The list.** Each request of the user is a heading, the newest one on top, with its calls in the order in which they happened. A line has a sentence for people, the tool, its most important values, its kind of work, and a check or a cross. The page shows the last 60 calls.
+- **The window.** A click on a line opens it, with room for tables: the parameters, the result, and the call before and after. It comes from `calls.py` through `show_call`, which `studio.py` answers itself from its own log. So it is no MCP tool, the AI does not see it, and a call goes to the page only when somebody opens it.
+- **Any answer can be shown.** Values stand beside their names, lists of things are tables, and what is deeper is a part of its own. The code knows no tool, except for the search: its answer has the full schema of each tool, and the table names only the parameters. A switch shows the raw JSON, indented but otherwise as the AI got it. A test compares the window with every call in `replays/`: no value may be missing.
+- **The numbers of the calls never start again**, so a click in a tab that is behind cannot open another call. It gets "This call is no longer in the log."
+- **Not in it:** clicks of the coordinator. The log is about what the AI did.

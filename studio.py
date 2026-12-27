@@ -28,6 +28,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 import agent
+import calls
 import panels
 import planning
 import replay
@@ -42,6 +43,7 @@ PAGE_MAY_CALL = {
     "open_incident",
     "start_replay",
     "ask",
+    "show_call",  # so is this one, from the log of this page
     "show_panel",
     "advance_clock",
     "decide",
@@ -52,6 +54,7 @@ PAGE_MAY_CALL = {
     "submit_plan",
 }
 MAX_TEXT = 500
+CALLS = 60  # in the tool log on the page
 WAIT = "The duty officer is still working. Wait for the answer, then send this again."
 SAVING = "Your last click is still being processed. Wait a moment, then try again."
 
@@ -132,19 +135,28 @@ def step(event: dict) -> dict:
     """One line of the tool log on the page: which tool, what for, and what came of it."""
     args, inner = event["args"], event["tool"] == "call_tool"
     said = "" if event["ok"] else event["result"].split(". ")[0][:200]
+    found = calls.answer_of(event) if event["ok"] else {}
+    found = found if isinstance(found, dict) else {}
     if event["tool"] == "search_tools" and event["ok"]:
-        found = json.loads(event["result"])
         said = ", ".join(t["name"] for t in found["open_now"]) or " ".join(c["why"] for c in found.get("closed_now", [])) or "nothing found"
     tool = str(args.get("name", "call_tool"))[:60] if inner else event["tool"]
     kind, did = DID.get(tool, ("Other", "Tried a tool that does not exist"))
+    asked = str(args.get("query", ""))[:80]
     return {
         "tool": tool,
+        "title": (f"{did}: {asked}" if asked else did) if event["ok"] else f"Refused: {tool}",
         "kind": kind,
         "did": did if event["ok"] else "Was refused; looking for another way",
-        "for": str(args.get("query", ""))[:80],
+        "for": asked,
         "ok": event["ok"],
         "said": said,
+        "gist": calls.gist(tool, args.get("arguments", {}) if inner else args, found) if event["ok"] else said,
     }
+
+
+def lean(s: dict) -> dict:
+    """A line without the call itself, which goes to the page only when somebody opens it."""
+    return {k: v for k, v in s.items() if k not in ("event", "part", "asked")}
 
 
 def groups(incident: dict | None, received: set[str], used: set[str]) -> dict[str, list[dict]]:
@@ -183,6 +195,7 @@ class Desk:
         self.part = 0  # goes up when the user asks something, opens another incident or moves the clock
         self.placing = False  # the newest question still waits for its incident and day
         self.steps: list[dict] = []
+        self.calls = 0  # counted for the tool log; never starts again, so that a late click cannot open another call
         self.looking_at = ""
         self.incident: str | None = None  # the incident that the AI worked on last
         self.show: dict | None = None  # the arguments of the last open_dashboard
@@ -217,6 +230,23 @@ class Desk:
             if m["part"] == self.part and m["at"] != at:
                 m |= {"at": at, "about": about}
                 self.event += 1
+
+    def log(self) -> list[dict]:
+        """The last calls, by request. The newest request comes first, and its calls stand in the order of the work."""
+        requests: dict[int, dict] = {}
+        for s in self.steps[-CALLS:]:
+            requests.setdefault(s["part"], {"asked": s["asked"], "calls": []})["calls"].append(lean(s))
+        return list(requests.values())[::-1]
+
+    def look_at(self, args: dict) -> dict:
+        """One call of the log with its parameters and its result, or the one before or after it."""
+        at = next((n for n, s in enumerate(self.steps) if s["n"] == args.get("n")), None)
+        at = None if at is None or args.get("move") not in (-1, 0, 1) else at + args["move"]
+        if at is None or not 0 <= at < len(self.steps):
+            raise Refused("This call is no longer in the log.")
+        s = self.steps[at]
+        about = panels.plain({"title": s["title"], "tool": s["tool"]})
+        return {"about": about, "view": calls.details(s, at, len(self.steps), panels.plain, panels.SAY).to_json()["view"]}
 
     def talk(self) -> list[dict]:
         """The last messages. The first one about an incident or a day also says so; two incidents may have the same name."""
@@ -256,6 +286,8 @@ class Desk:
             if self.running:
                 self.task.cancel()
             return result({})
+        if name == "show_call":
+            return result(self.look_at(args))
         if name == "show_panel":  # a look changes nothing, so it never has to wait
             return plainly(await self.call(name, args))
         self.free()
@@ -359,8 +391,12 @@ class Desk:
                     "revision": self.revision,
                     "clock": self.clock,
                     "messages": self.talk(),
-                    "steps": self.steps[:-31:-1],
-                    "work": plays.steps[-10:],  # the same in the order of the work, for the page while there is no dashboard
+                    "log": self.log(),
+                    "more_calls": max(0, len(self.steps) - CALLS),
+                    "last_call": self.steps[-1]["n"] if self.steps else 0,
+                    "work": [
+                        lean(s) for s in plays.steps[-10:]
+                    ],  # the same in the order of the work, for the page while there is no dashboard
                     "running": self.running,
                     "ai": bool(self.model),
                     "replay": self.replay and self.replay.about | {"running": plays.running},
@@ -411,7 +447,8 @@ class Desk:
     async def work(self, text: str) -> None:
         def heard(event: dict) -> None:
             if event["event"] == "tool":
-                self.steps.append(step(event))
+                self.calls += 1
+                self.steps.append(step(event) | {"n": self.calls, "part": part, "asked": text, "event": event})
                 if event["ok"]:
                     self.used.add(self.steps[-1]["tool"])
             elif event["event"] == "received":

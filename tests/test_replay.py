@@ -14,6 +14,7 @@ from starlette.testclient import TestClient
 from test_page import poll, post, settle
 
 import agent
+import calls
 import panels
 import replay
 import stage
@@ -69,7 +70,12 @@ def test_the_flood_plays_to_its_end_and_can_be_approved(web):
     news = start(web, FLOOD)
     desk = news["desk"]
     assert desk["incident_id"].startswith(FLOOD) and desk["incident_id"] not in {r["id"] for r in desk["replays"]}
-    assert desk["replay"]["clock"] and news["main"] and desk["received"] > 3 and {s["tool"] for s in desk["steps"]} >= {"create_plan"}
+    assert (
+        desk["replay"]["clock"]
+        and news["main"]
+        and desk["received"] > 3
+        and {s["tool"] for s in desk["log"][0]["calls"]} >= {"create_plan"}
+    )
     next_day(web, desk)
     asked = 1
     while desk["replay"]["next"]:
@@ -165,7 +171,7 @@ def test_the_observer_sees_the_progress_of_the_coordinator(web, monkeypatch):
             seen, desk = news["event"], news["desk"]
             if not desk["replay"]["running"]:
                 break
-            assert len(desk["work"]) <= desk["replay"]["at"] and not desk["steps"] and not desk["running"]
+            assert len(desk["work"]) <= desk["replay"]["at"] and not desk["log"] and not desk["running"]
             at.append(desk["replay"]["at"])
         time.sleep(0.02)
     settle(web)
@@ -195,9 +201,9 @@ def test_an_answer_for_the_observer_survives_a_replay(web, monkeypatch):
 
 def test_the_page_tells_each_step_in_plain_words(web):
     assert set(studio.DID) == set(stage.PACK_OF) | {"search_tools", "open_dashboard"}
-    assert {kind for kind, _ in studio.DID.values()} | {"Other"} == set(panels.KINDS)
+    assert {kind for kind, _ in studio.DID.values()} | {"Other"} == set(calls.KINDS)
     desk = start(web, QUAKE)["desk"]
-    assert desk["work"] == desk["steps"][::-1] and desk["work"][0]["did"] == "Searched for tools"
+    assert desk["work"] == desk["log"][0]["calls"] and desk["work"][0]["did"] == "Searched for tools"
     assert desk["replay"]["at"] == desk["replay"]["of"] == len(desk["work"]) + 1
 
 

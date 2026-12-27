@@ -86,6 +86,21 @@ h1, h2, h3, .pf-card-title, .pf-dialog-title {{ color: {DEEP}; }}
 .kind.plan {{ background: {BLUE}; color: {PAPER}; }}
 .kind.dashboard {{ background: {DEEP}; color: {PAPER}; }}
 .kind.search, .kind.other {{ background: {PAPER}; box-shadow: inset 0 0 0 1px {QUIET}; }}
+.call {{ position: relative; }}
+.call:hover {{ background: {HAZE}; }}
+.call-name {{ position: static; height: auto; min-height: 0; padding: 0; justify-content: flex-start; white-space: normal; text-align: left; color: {INK}; font-size: 1rem; line-height: 1.35; }}
+.call-name::after {{ content: ""; position: absolute; inset: 0; }}  /* the whole line can be clicked */
+.call-name:focus-visible::after {{ outline: 2px solid {BLUE}; }}
+.call .kind {{ width: auto; padding: 0 8px; font-size: 0.75rem; }}
+.call .tick {{ width: 20px; height: 20px; margin-top: 1px; }}
+.pf-dialog-content:has(.call-window) {{ width: min(60rem, calc(100vw - 1.5rem)); max-width: none; text-align: left; }}
+.pf-dialog-content:has(.call-window) > * {{ min-width: 0; text-align: left; }}
+.pf-dialog-content:has(.call-window) .pf-dialog-title {{ padding-right: 1.5rem; }}
+.call-body pre {{ white-space: pre-wrap; overflow-wrap: anywhere; }}
+.call-body pre code {{ white-space: inherit; }}
+.pf-dialog-content:has(.call-window) .pf-dialog-description {{ font-family: {CODE}; }}
+.call-body {{ height: 60vh; overflow-y: auto; border-block: 1px solid {LINE}; padding: 0.75rem 0.25rem; }}
+.facts {{ display: grid; grid-template-columns: minmax(6rem, max-content) minmax(0, 1fr); gap: 4px 1.5rem; }}
 .pack {{ padding: 0.75rem; background: {PAPER}; border: 1px solid {WATER}; }}
 .pack.closed {{ background: none; border: 1px dashed {QUIET}; color: {QUIET}; }}
 .chip {{ padding: 1px 6px; font: 0.8125rem {CODE}; border: 1px solid {BLUE}; color: {BLUE}; background: {PAPER}; }}

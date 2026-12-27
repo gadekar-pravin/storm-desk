@@ -62,14 +62,15 @@ def opened(web):
 
 def test_the_ai_opens_the_dashboard_on_the_page(opened):
     assert opened["main"]["type"] == "Div" and opened["desk"]["incident_id"].startswith("kerala-flood-") and opened["desk"]["revision"] == 3
-    assert [s["tool"] for s in reversed(opened["desk"]["steps"])] == [
+    assert [s["tool"] for s in opened["desk"]["log"][0]["calls"]] == [
         "search_tools",
         "create_incident",
         "rank_flood_places",
         "create_plan",
         "open_dashboard",
     ]
-    assert opened["desk"]["steps"][-1]["for"] == "open incident" and "create_incident" in opened["desk"]["steps"][-1]["said"]
+    first = opened["desk"]["log"][0]["calls"][0]
+    assert first["for"] == "open incident" and "create_incident" in first["said"]
     assert opened["desk"]["received"] > 3
 
 

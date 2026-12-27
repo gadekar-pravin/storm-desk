@@ -59,6 +59,7 @@ from prefab_ui.components.charts import BarChart, ChartSeries, LineChart, Sparkl
 from prefab_ui.components.control_flow import Elif, Else, ForEach, If
 from prefab_ui.rx import auto_name_namespace
 
+import calls
 import evidence
 import how
 import maps
@@ -75,7 +76,6 @@ LEVELS = {
     "watch": "info",
     "normal": "secondary",
 }
-KINDS = ("Search", "Incident", "Evidence", "Plan", "Dashboard", "Other")  # of work, each with its colour in theme.py
 FAST = 6  # times the speed of a saved run
 BUSY = "{{ desk.running || moving }}"
 
@@ -83,7 +83,7 @@ BUSY = "{{ desk.running || moving }}"
 def plain(value):
     """Prefab calculates what stands in double braces. Text from the AI, the user or a source is only ever text."""
     if isinstance(value, dict):
-        return {k: plain(v) for k, v in value.items()}
+        return {plain(k): plain(v) for k, v in value.items()}
     if isinstance(value, list):
         return [plain(v) for v in value]
     return re.sub(r"\{(?=\{)", "{ ", value) if isinstance(value, str) else value
@@ -140,7 +140,9 @@ def frame(coordinator: bool) -> PrefabApp:
             "incident_id": None,
             "clock": "",
             "messages": [],
-            "steps": [],
+            "log": [],
+            "more_calls": 0,
+            "last_call": 0,
             "work": [],
             "where": "",
             "running": False,
@@ -160,6 +162,10 @@ def frame(coordinator: bool) -> PrefabApp:
         "limit": 100,
         "moving": False,
         "lost": False,
+        "call": None,
+        "call_about": {"title": "", "tool": ""},
+        "call_open": False,
+        "call_json": False,
         "how": False,
         "how_step": "1",
         "how_moment": "0",
@@ -188,6 +194,7 @@ def frame(coordinator: bool) -> PrefabApp:
                         Button("All incidents", variant="outline", size="sm", disabled=BUSY, on_click=open_incident(None))
                 with If("lost"):
                     Badge("Connection lost, trying again", variant="destructive")
+            calls.window()
             if how.story():
                 with If("how"):
                     how.page(watch if coordinator else None)
@@ -333,19 +340,12 @@ def progress() -> None:
                 with If("$item.said"):
                     Muted("{{ $item.ok ? 'Found ' : '' }}{{ $item.said }}")
             Text("{{ $item.tool }}", css_class="hidden whitespace-nowrap font-mono text-xs text-muted-foreground sm:block")
-            for kind in KINDS:
+            for kind in calls.KINDS:
                 with If(f"$item.kind == '{kind}'"):
                     Text(kind, css_class=f"kind {kind.lower()}")
         with If("desk.replay.running"), Row(gap=3, align="center", css_class="now"):
             Loader(size="sm")
             Text("Deciding the next step", css_class="text-base font-semibold")
-
-
-def tool_log() -> None:
-    with ForEach("desk.steps"), Column(gap=0):
-        Text("{{ $item.ok ? '' : 'Refused: ' }}{{ $item.tool }} {{ $item.for }}", css_class="font-mono text-sm")
-        with If("$item.said"):
-            Muted("{{ $item.said }}")
 
 
 def rest_of_replay() -> None:
@@ -396,8 +396,8 @@ def side(coordinator: bool) -> None:
                 with If("!desk.replay"):
                     request_box()
         with Tab("Tool log", value="log"), Column(gap=2):
-            Muted("Newest first.")
-            tool_log()
+            calls.log(SAY)
+            calls.older()
         with Tab("Tools", value="tools"), Column(gap=4):
             with Column(gap=2):
                 with Row(gap=2, align="baseline"):

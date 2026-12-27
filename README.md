@@ -65,6 +65,7 @@ The calls, the groups of tools, the refusal and the token counts are read from t
 - **Open a place** to see its river, its rain and what the plan sends there. For a place that cannot be judged: what is known nearby, and a form for a report from the field.
 - **Ask the duty officer** from a button. It knows which place you are looking at.
 - **Approve, decline or delete** in a dialog that shows everything the decision is about.
+- **Read the tool log**, by request. A click on a call opens its parameters and its result as tables, or as the raw JSON that the AI got.
 - **See the tools** that are open now, why the others are closed, and which ones the AI has found and used.
 
 All of it is made with Prefab components. The only script of our own is the small host page (`host/`), because an MCP app needs a host that shows it.
@@ -114,7 +115,7 @@ HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and th
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-how/tests.txt`](logs/step-colours/tests.txt).
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-calls/tests.txt`](logs/step-calls/tests.txt).
 
 Complete runs with Gemini, with every model call, tool call and answer:
 
@@ -141,6 +142,7 @@ The other folders are from earlier build steps.
 | `store.py` | The incident files |
 | `panels.py`, `maps.py`, `theme.py` | The dashboard; the map of a flood; colours and type |
 | `how.py` | The page "How it works" |
+| `calls.py` | The tool log and the window with the parameters and the result of a call |
 | `agent.py`, `studio.py`, `live.py` | The agent; the web page; one request in the terminal |
 | `replay.py`, `replays/` | Playing saved runs again; the runs that come with Storm Desk |
 | `scenarios/`, `recorded/`, `playbooks/` | The two exercises, the recorded copies of the sources, and the rules the AI can read |
