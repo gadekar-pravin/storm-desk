@@ -30,7 +30,6 @@ from prefab_ui.components import (
     Form,
     Grid,
     Heading,
-    Icon,
     Image,
     Input,
     Loader,
@@ -146,6 +145,7 @@ def frame(coordinator: bool) -> PrefabApp:
             "log": [],
             "more_calls": 0,
             "last_call": 0,
+            "last_work": 0,
             "work": [],
             "where": "",
             "running": False,
@@ -383,15 +383,11 @@ def progress() -> None:
             "What the duty officer says comes from the saved run. The tools actually run again using recorded evidence. The dashboard appears as soon as the duty officer opens it."
         )
     with Column(gap=0, css_class="work"):
-        with ForEach("desk.work"), Row(gap=3, align="start", css_class="border-b border-border py-2.5"):
-            with If("$item.ok"), Div(css_class="tick"):
-                Icon("check", size="sm")
-            with Else(), Div(css_class="tick no"):
-                Icon("x", size="sm")
-            with Column(gap=0, css_class="min-w-0 flex-1"):
-                Text("{{ $item.did }}{{ $item.for ? ': ' + $item.for : '' }}", css_class="text-base font-medium")
-                with If("$item.said"):
-                    Muted("{{ $item.ok ? 'Found ' : '' }}{{ $item.said }}")
+        with If("desk.work.length"):
+            Muted("Click a step to see its parameters and result.", css_class="py-2")
+        with ForEach("desk.work"), Row(gap=3, align="start", css_class="call border-b border-border py-2.5"):
+            calls.mark("$item.ok")
+            calls.named(SAY, work=True)
             Text("{{ $item.tool }}", css_class="hidden whitespace-nowrap font-mono text-xs text-muted-foreground sm:block")
             for kind in calls.KINDS:
                 with If(f"$item.kind == '{kind}'"):

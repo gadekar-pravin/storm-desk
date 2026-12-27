@@ -66,7 +66,7 @@ The calls, the groups of tools, the refusal and the token counts are read from t
 - **Ask the duty officer** from a button. It knows which place you are looking at.
 - **Approve, decline or delete** in a dialog that shows everything the decision is about.
 - **Start with a card** for each scenario, or describe it in your own words.
-- **Read the tool log**, by request. A click on a call opens its parameters and its result as tables, or as the raw JSON that the AI got.
+- **Read the tool log**, by request. A click on a call opens its parameters and its result as tables, or as the raw JSON that the AI got. The steps of a replay open in the same way.
 - **See the tools** that are open now, why the others are closed, and which ones the AI has found and used.
 
 All of it is made with Prefab components. The only script of our own is the small host page (`host/`), because an MCP app needs a host that shows it.
@@ -139,7 +139,7 @@ What to expect:
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-start/tests.txt`](logs/step-start/tests.txt).
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-replay-steps/tests.txt`](logs/step-replay-steps/tests.txt).
 
 Complete runs with Gemini, with every model call, tool call and answer:
 

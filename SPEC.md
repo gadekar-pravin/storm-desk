@@ -646,6 +646,7 @@ Outside the map nearly everything was black on white. The map did not change; th
 - **The window.** A click on a line opens it, with room for tables: the parameters, the result, and the call before and after. It comes from `calls.py` through `show_call`, which `studio.py` answers itself from its own log. So it is no MCP tool, the AI does not see it, and a call goes to the page only when somebody opens it.
 - **Any answer can be shown.** Values stand beside their names, lists of things are tables, and what is deeper is a part of its own. The code knows no tool, except for the search: its answer has the full schema of each tool, and the table names only the parameters. A switch shows the raw JSON, indented but otherwise as the AI got it. A test compares the window with every call in `replays/`: no value may be missing.
 - **The numbers of the calls never start again**, so a click in a tab that is behind cannot open another call. It gets "This call is no longer in the log."
+- **The page of a replay** lists the same calls while there is no dashboard, with the same values, and opens the same window. The window stays open when the dashboard appears. The observer page sees the calls of the replay there too; its own tool log stays its own.
 - **Not in it:** clicks of the coordinator. The log is about what the AI did.
 
 ## The start page, changed on 27 December 2026

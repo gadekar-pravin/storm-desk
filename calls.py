@@ -96,13 +96,22 @@ def mark(ok: str | bool) -> None:
                 Icon(icon, size="sm")
 
 
-def look_at(n: str | int, move: int, say) -> CallTool:
+def look_at(n: str | int, move: int, say, work: bool = False) -> CallTool:
+    """`work`: from the page of a replay. On the observer page it shows the calls of the coordinator, and not its own."""
     return CallTool(
         "show_call",
-        arguments={"n": n, "move": move},
+        arguments={"n": n, "move": move, "work": work},
         on_success=[SetState("call_about", "{{ $result.about }}"), SetState("call", "{{ $result.view }}"), SetState("call_open", True)],
         on_error=say,
     )
+
+
+def named(say, work: bool = False) -> None:
+    """What a call did and its most important values. The name opens the window; in a row of the class "call", the whole row does."""
+    with Column(gap=0, css_class="min-w-0 flex-1"):
+        Button("{{ $item.title }}", variant="link", css_class="call-name", on_click=look_at("{{ $item.n }}", 0, say, work))
+        with If("$item.gist"):
+            Text("{{ $item.gist }}", css_class="break-words text-sm text-muted-foreground")
 
 
 def log(say) -> None:
@@ -117,14 +126,7 @@ def log(say) -> None:
         with ForEach("$item.calls"), Row(gap=2, align="start", css_class="call border-b border-border py-2"):
             mark("$item.ok")
             with Column(gap=0, css_class="min-w-0 flex-1"):
-                Button(
-                    "{{ $item.title }}",
-                    variant="link",
-                    css_class="call-name",
-                    on_click=look_at("{{ $item.n }}", 0, say),
-                )
-                with If("$item.gist"):
-                    Text("{{ $item.gist }}", css_class="break-words text-sm text-muted-foreground")
+                named(say)
                 with Row(gap=2, align="center", justify="between", css_class="mt-1 flex-wrap"):
                     Text("{{ $item.tool }}", css_class="break-all font-mono text-xs")
                     for kind in KINDS:
@@ -259,7 +261,7 @@ def given(event: dict) -> dict:
     return args
 
 
-def details(call: dict, at: int, of: int, plain, say) -> PrefabApp:
+def details(call: dict, at: int, of: int, plain, say, work: bool = False) -> PrefabApp:
     """What the window shows for one call."""
     event = call["event"]
     raw = given(event)
@@ -299,6 +301,9 @@ def details(call: dict, at: int, of: int, plain, say) -> PrefabApp:
                 else:
                     show(answer)
         with Row(gap=2, justify="between"):
-            Button("Previous call", variant="outline", disabled=at == 0, on_click=look_at(call["n"], -1, say))
-            Button("Next call", variant="outline", disabled=f"{{{{ desk.last_call == {call['n']} }}}}", on_click=look_at(call["n"], 1, say))
+            Button("Previous call", variant="outline", disabled=at == 0, on_click=look_at(call["n"], -1, say, work))
+            last = "last_work" if work else "last_call"
+            Button(
+                "Next call", variant="outline", disabled=f"{{{{ desk.{last} == {call['n']} }}}}", on_click=look_at(call["n"], 1, say, work)
+            )
     return app

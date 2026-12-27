@@ -74,7 +74,7 @@ def test_the_ai_opens_the_dashboard_on_the_page(opened):
         "open_dashboard",
     ]
     first = opened["desk"]["log"][0]["calls"][0]
-    assert first["for"] == "open incident" and "create_incident" in first["said"]
+    assert first["title"] == "Searched for tools: open incident" and "create_incident" in first["gist"]
     assert opened["desk"]["received"] > 3
 
 

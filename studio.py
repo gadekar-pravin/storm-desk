@@ -146,10 +146,7 @@ def step(event: dict) -> dict:
         "tool": tool,
         "title": (f"{did}: {asked}" if asked else did) if event["ok"] else f"Refused: {tool}",
         "kind": kind,
-        "did": did if event["ok"] else "Was refused; looking for another way",
-        "for": asked,
         "ok": event["ok"],
-        "said": said,
         "gist": calls.gist(tool, args.get("arguments", {}) if inner else args, found) if event["ok"] else said,
     }
 
@@ -238,15 +235,25 @@ class Desk:
             requests.setdefault(s["part"], {"asked": s["asked"], "calls": []})["calls"].append(lean(s))
         return list(requests.values())[::-1]
 
+    def played(self) -> tuple[list[dict], bool]:
+        """The steps of the replay on this page, and whether it runs. They are the coordinator's, also on the observer page.
+        Nothing, when the coordinator has closed it or plays another one and this page has not heard of it yet."""
+        whose = self.leader or self
+        return (whose.steps, whose.running) if self.replay and whose.replay is self.replay else ([], False)
+
     def look_at(self, args: dict) -> dict:
         """One call of the log with its parameters and its result, or the one before or after it."""
-        at = next((n for n, s in enumerate(self.steps) if s["n"] == args.get("n")), None)
+        steps = self.played()[0] if args.get("work") is True else self.steps
+        at = next((n for n, s in enumerate(steps) if s["n"] == args.get("n")), None)
         at = None if at is None or args.get("move") not in (-1, 0, 1) else at + args["move"]
-        if at is None or not 0 <= at < len(self.steps):
+        if at is None or not 0 <= at < len(steps):
             raise Refused("This call is no longer in the log.")
-        s = self.steps[at]
+        s = steps[at]
         about = panels.plain({"title": s["title"], "tool": s["tool"]})
-        return {"about": about, "view": calls.details(s, at, len(self.steps), panels.plain, panels.SAY).to_json()["view"]}
+        return {
+            "about": about,
+            "view": calls.details(s, at, len(steps), panels.plain, panels.SAY, args.get("work") is True).to_json()["view"],
+        }
 
     def talk(self) -> list[dict]:
         """The last messages. The first one about an incident or a day also says so; two incidents may have the same name."""
@@ -380,7 +387,7 @@ class Desk:
                         self.placing = self.running
             if args.get("seen") == self.event:
                 return {"event": self.event}
-            plays = self.leader if self.replay and self.leader else self
+            steps, running = self.played()
             out = {
                 "event": self.event,
                 "main": self.main,
@@ -394,12 +401,11 @@ class Desk:
                     "log": self.log(),
                     "more_calls": max(0, len(self.steps) - CALLS),
                     "last_call": self.steps[-1]["n"] if self.steps else 0,
-                    "work": [
-                        lean(s) for s in plays.steps[-10:]
-                    ],  # the same in the order of the work, for the page while there is no dashboard
+                    "last_work": steps[-1]["n"] if steps else 0,
+                    "work": [lean(s) for s in steps[-10:]],  # the same in the order of the work, for the page while there is no dashboard
                     "running": self.running,
                     "ai": bool(self.model),
-                    "replay": self.replay and self.replay.about | {"running": plays.running},
+                    "replay": self.replay and self.replay.about | {"running": running},
                     "replays": [s.about for s in self.replays.values()],
                     "saved": self.saved.get("incidents", []),
                     "damaged": self.saved.get("damaged_files", []),

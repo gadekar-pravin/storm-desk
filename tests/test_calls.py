@@ -161,3 +161,45 @@ def test_a_refused_call_says_why():
         and line["gist"].startswith("CHANGED_MEANWHILE")
         and event["result"] in drawn(event)
     )
+
+
+def test_a_step_of_a_replay_opens_on_both_pages(web):
+    desk = start(web, FLOOD)["desk"]
+    seen = poll(web, page="/observer")["desk"]
+    assert [s["n"] for s in seen["work"]] == [s["n"] for s in desk["work"]] and seen["log"] == []
+    plan = next(s["n"] for s in desk["work"] if s["tool"] == "create_plan")
+
+    def opened(page, n, work=True, move=0):
+        return use(web, "show_call", page, n=n, move=move, work=work).json()
+
+    pages = [opened(page, plan)["structuredContent"] for page in ("/", "/observer")]
+    assert pages[0] == pages[1] and pages[0]["about"]["tool"] == "create_plan" and '"work": true' in json.dumps(pages[0]["view"])
+    assert desk["last_work"] == seen["last_work"] == desk["work"][-1]["n"]
+    assert "no longer in the log" in str(opened("/observer", plan, work=False))  # the log of the observer page is its own
+    use(web, "open_incident", incident_id=None)
+    poll(web, page="/observer")
+    assert "no longer in the log" in str(opened("/observer", plan)) and "no longer in the log" in str(opened("/", plan))
+
+
+def test_a_late_click_never_opens_a_call_of_another_log(web):
+    """Both pages have calls of their own from before the replay, with the same numbers."""
+    desks, opened = web.app.state.desks, []
+    use(web, "open_incident", incident_id=None)
+    poll(web, page="/observer")
+    kept = {role: d.steps for role, d in desks.items()}
+    try:
+        for d in desks.values():
+            d.steps = [studio.step(LOGGED[0]) | {"n": n, "event": LOGGED[0], "part": 0, "asked": "private"} for n in range(1, 400)]
+        start(web, FLOOD)
+        at = poll(web, page="/observer")["desk"]["work"][0]["n"]
+        assert use(web, "show_call", "/observer", n=at, move=0, work=True).status_code == 200
+        use(web, "open_incident", incident_id=None)
+        for _ in ("before the observer page hears of the end", "after"):
+            for page in ("/observer", "/"):
+                opened += [str(use(web, "show_call", page, n=n, move=0, work=True).json()) for n in (1, at, 399)]
+            poll(web, page="/observer")
+        assert len(opened) == 12 and all("no longer in the log" in r for r in opened)
+        assert use(web, "show_call", "/observer", n=1, move=0).json()["structuredContent"]  # its own log is still there
+    finally:
+        for role, d in desks.items():
+            d.steps = kept[role]

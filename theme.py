@@ -94,8 +94,8 @@ h1, h2, h3, .pf-card-title, .pf-dialog-title {{ color: {DEEP}; }}
 .call-name {{ position: static; height: auto; min-height: 0; padding: 0; justify-content: flex-start; white-space: normal; text-align: left; color: {INK}; font-size: 1rem; line-height: 1.35; }}
 .call-name::after {{ content: ""; position: absolute; inset: 0; }}  /* the whole line can be clicked */
 .call-name:focus-visible::after {{ outline: 2px solid {BLUE}; }}
-.call .kind {{ width: auto; padding: 0 8px; font-size: 0.75rem; }}
-.call .tick {{ width: 20px; height: 20px; margin-top: 1px; }}
+.call:not(.work .call) .kind {{ width: auto; padding: 0 8px; font-size: 0.75rem; }}
+.call:not(.work .call) .tick {{ width: 20px; height: 20px; margin-top: 1px; }}
 .pf-dialog-content:has(.call-window) {{ width: min(60rem, calc(100vw - 1.5rem)); max-width: none; text-align: left; }}
 .pf-dialog-content:has(.call-window) > * {{ min-width: 0; text-align: left; }}
 .pf-dialog-content:has(.call-window) .pf-dialog-title {{ padding-right: 1.5rem; }}

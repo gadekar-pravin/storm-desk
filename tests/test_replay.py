@@ -203,7 +203,7 @@ def test_the_page_tells_each_step_in_plain_words(web):
     assert set(studio.DID) == set(stage.PACK_OF) | {"search_tools", "open_dashboard"}
     assert {kind for kind, _ in studio.DID.values()} | {"Other"} == set(calls.KINDS)
     desk = start(web, QUAKE)["desk"]
-    assert desk["work"] == desk["log"][0]["calls"] and desk["work"][0]["did"] == "Searched for tools"
+    assert desk["work"] == desk["log"][0]["calls"] and desk["work"][0]["title"].startswith("Searched for tools: ")
     assert desk["replay"]["at"] == desk["replay"]["of"] == len(desk["work"]) + 1
 
 
