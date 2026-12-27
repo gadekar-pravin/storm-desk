@@ -65,6 +65,7 @@ h1, h2, h3, .pf-card-title, .pf-dialog-title {{ color: {DEEP}; }}
 }}
 @media (max-width: 639px) {{  /* a phone: no room for the small curve, nor for Moved beside To move and Left */
   .pf-card {{ margin-inline: -1rem; padding-inline: 1rem; }}
+  .pf-card > .scene {{ width: calc(100% + 2rem); margin-inline: -1rem; }}
   .places :is(th, td) {{ padding-inline: 3px; }}
   .places :is(th, td) button {{ padding-inline: 0; }}
   .places.flood :is(th, td):nth-child(3), .places.flood :is(th, td):nth-child(6):not(:last-child) {{ display: none; }}
@@ -86,6 +87,8 @@ h1, h2, h3, .pf-card-title, .pf-dialog-title {{ color: {DEEP}; }}
 .kind.plan {{ background: {BLUE}; color: {PAPER}; }}
 .kind.dashboard {{ background: {DEEP}; color: {PAPER}; }}
 .kind.search, .kind.other {{ background: {PAPER}; box-shadow: inset 0 0 0 1px {QUIET}; }}
+.scene {{ display: block; max-width: none; width: calc(100% + 2.5rem); margin-inline: -1.25rem; height: 11rem; object-fit: cover; object-position: 50% 70%; }}
+.pf-card:has(> .scene) {{ padding-top: 0; }}
 .call {{ position: relative; }}
 .call:hover {{ background: {HAZE}; }}
 .call-name {{ position: static; height: auto; min-height: 0; padding: 0; justify-content: flex-start; white-space: normal; text-align: left; color: {INK}; font-size: 1rem; line-height: 1.35; }}

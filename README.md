@@ -65,6 +65,7 @@ The calls, the groups of tools, the refusal and the token counts are read from t
 - **Open a place** to see its river, its rain and what the plan sends there. For a place that cannot be judged: what is known nearby, and a form for a report from the field.
 - **Ask the duty officer** from a button. It knows which place you are looking at.
 - **Approve, decline or delete** in a dialog that shows everything the decision is about.
+- **Start with a card** for each scenario, or describe it in your own words.
 - **Read the tool log**, by request. A click on a call opens its parameters and its result as tables, or as the raw JSON that the AI got.
 - **See the tools** that are open now, why the others are closed, and which ones the AI has found and used.
 
@@ -109,13 +110,36 @@ Every refusal by a tool says what happened, whether anything changed, and what t
 HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and the shelter in aluva is in an Extreme area. Nothing was submitted. Call suggest_repairs, then apply_repair.
 ```
 
+## Add a scenario
+
+Storm Desk has two: the Kerala flood of August 2018 and the Nepal earthquake of April 2015. A request about any other place or date creates nothing, and the answer names the scenarios that exist. Another past flood or earthquake needs one file in `scenarios/` and no new code:
+
+1. Copy `scenarios/kerala-2018.json` or `scenarios/nepal-2015.json` to a new name, such as `scenarios/kerala-2019.json`, and change it.
+2. Run `uv run python scripts/record.py kerala-2019`. It asks the live sources once, and saves the answers in `recorded/` for work without the internet. For a flood it also calculates the high level of each river from the years in `history`, and writes them into your file.
+3. Start Storm Desk again. The scenario has its own card on the start page. A picture is optional: `scenarios/kerala-2019.webp`.
+
+In both kinds: `words` and `date` are how a request finds the scenario, `says` is its name in an answer, `request` is the text of its card ("place, date: what you want"), and `clock` is the moment up to which the evidence counts.
+
+| | What the file needs |
+|---|---|
+| Earthquake | From its page at [earthquake.usgs.gov](https://earthquake.usgs.gov): the event number, and the address and version of the PAGER file `pager.xml`, with the month it is from. Then the area and the time in which other earthquakes are listed. |
+| Flood | Places with their coordinates and the people to move, up to five crews, shelters and the rules for boats. These numbers are simulated. A shelter with the id of a place becomes unsafe when that place is Extreme. Then the map: its north-west corner, the coast as a few points from north to south, and the name of the sea. The first day of the evidence, and the next day for the button "Next day", or `null`. |
+
+What to expect:
+
+- The levels come from the data, not from the news. For a flood, look at the river flow first and choose a day on which it is high. On 8 August 2019, for example, the model shows five places of Kerala as normal, and the sixth, Alappuzha, cannot be judged.
+- The map can only show a coast in the west, and an area of about 1.2 degrees from west to east and 1.7 degrees from north to south.
+- The steps were tried with the Konkan flood of July 2021, with its own places, crews and shelters, and with the earthquake in Türkiye of February 2023.
+- An earthquake has no crews and no plan. It ends with where to look first.
+- Another kind of disaster, such as a cyclone, needs new sources, tools and a dashboard, so it needs code.
+
 ## Tests and logs
 
 ```bash
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-calls/tests.txt`](logs/step-calls/tests.txt).
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-start/tests.txt`](logs/step-start/tests.txt).
 
 Complete runs with Gemini, with every model call, tool call and answer:
 
@@ -145,7 +169,7 @@ The other folders are from earlier build steps.
 | `calls.py` | The tool log and the window with the parameters and the result of a call |
 | `agent.py`, `studio.py`, `live.py` | The agent; the web page; one request in the terminal |
 | `replay.py`, `replays/` | Playing saved runs again; the runs that come with Storm Desk |
-| `scenarios/`, `recorded/`, `playbooks/` | The two exercises, the recorded copies of the sources, and the rules the AI can read |
+| `scenarios/`, `recorded/`, `playbooks/` | The two exercises with their pictures, the recorded copies of the sources, and the rules the AI can read |
 | `scripts/` | Recording the sources again; the token comparison |
 | `host/`, `static/host.js` | The small page that hosts the Prefab app: its source, and the built file. Node is needed only to build it again. |
 | `static/fonts/` | The typeface Barlow, under the SIL Open Font License (`LICENSE.txt` there). `npm run fonts` in `host/` copies it again. |

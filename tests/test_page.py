@@ -1,21 +1,25 @@
 """Gates 0a and 0b without a browser: what the page may do, and what it is told. The AI is a scripted stand-in."""
 
 import asyncio
+import json
 import random
 import re
 import time
 from itertools import combinations
 from math import dist
 from types import SimpleNamespace
+from typing import get_args
 from xml.etree import ElementTree
 
 import pytest
 from conftest import FIRST, ROOT  # also puts the project on the path
 from fastmcp import Client
+from fastmcp.exceptions import ToolError
 from scripted import Scripted
 from starlette.testclient import TestClient
 
 import desk_server
+import evidence
 import maps
 import panels
 import planning
@@ -542,6 +546,64 @@ def test_the_observer_page_follows_the_coordinator(web, opened):
     assert post(web, "/ui/tool", go, "/observer").status_code == 409 and poll(web, page="/observer")["main"]  # it cannot walk away
     post(web, "/ui/tool", go)
     assert poll(web)["main"] is None and poll(web, page="/observer")["main"] is None
+
+
+def test_the_start_page_has_a_card_for_every_scenario(monkeypatch):
+    third = evidence.SCENARIOS["kerala-2018"] | {"request": "Kerala, 8 August 2019: it rains again."}
+    monkeypatch.setitem(evidence.SCENARIOS, "kerala-2019", third)
+    pages = {role: json.dumps(panels.frame(role == "coordinator").to_json(), ensure_ascii=False) for role in ("coordinator", "observer")}
+    for s in evidence.SCENARIOS.values():
+        assert s["request"] in pages["coordinator"]
+    assert "one of the 3 scenarios" in pages["coordinator"] and pages["coordinator"].count("data:image/webp;base64,") == 2
+    assert "Add your own scenario" in pages["coordinator"] and "Add your own scenario" not in pages["observer"]
+    assert pages["coordinator"].count('"Try the flood"') == 2 and "Try the" not in pages["observer"]
+
+
+@pytest.mark.parametrize("request_", ["Kerala floods again", "Kerala, 8 August 2019: ", ""])
+def test_a_scenario_with_an_unusual_request_does_not_break_the_start_page(monkeypatch, request_):
+    monkeypatch.setitem(
+        evidence.SCENARIOS, "new", evidence.SCENARIOS["kerala-2018"] | {"request": request_, "says": "Kerala, 8 August 2019"}
+    )
+    assert "Kerala, 8 August 2019" in json.dumps(panels.frame(True).to_json())
+
+
+def test_crews_and_shelters_come_from_the_scenario(monkeypatch):
+    assert get_args(desk_server.Crew) == ("boat-1", "boat-2", "boat-3", "boat-4", "reserve")
+    assert get_args(desk_server.Shelter) == ("aluva", "kochi", "thrissur", "kottayam")
+    here = {"crews": [{"id": "pune-1"}], "shelters": [{"id": "satara"}]}
+    monkeypatch.setitem(evidence.SCENARIOS, "elsewhere", here)
+    desk_server.known({"scenario": "elsewhere"}, "pune-1", "satara"), desk_server.known({"scenario": "elsewhere"}, "pune-1", None)
+    for crew, shelter, there in (("boat-1", None, "pune-1"), ("pune-1", "kochi", "satara")):
+        with pytest.raises(ToolError, match=f"NOT_HERE: .*Nothing was saved. Use one of: {there}."):
+            desk_server.known({"scenario": "elsewhere"}, crew, shelter)
+
+
+@pytest.mark.parametrize(
+    "base, change, says",
+    [
+        ("nepal-2015", {"impact_from": None}, "impact_from is missing"),
+        ("kerala-2018", {"map": None}, "map is missing"),
+        ("kerala-2018", {"crews": [{"id": str(n)} for n in range(6)]}, "more than five crews"),
+        ("kerala-2018", {"hazard": "cyclone"}, "hazard has to be flood or earthquake"),
+    ],
+)
+def test_a_scenario_file_that_is_not_complete_is_refused_at_the_start(tmp_path, base, change, says):
+    s = {k: v for k, v in (evidence.SCENARIOS[base] | change).items() if v is not None or k == "next_clock"}
+    file = tmp_path / "new.json"
+    file.write_text(json.dumps(s), encoding="utf-8")
+    with pytest.raises(SystemExit, match=f"scenarios/new.json cannot be used: .*{says}.*README.md"):
+        evidence.read(file)
+    file.write_text(json.dumps(evidence.SCENARIOS[base]), encoding="utf-8")
+    assert evidence.read(file) == evidence.SCENARIOS[base]
+
+
+def test_the_labels_come_from_the_scenario(monkeypatch):
+    s = evidence.SCENARIOS["kerala-2018"]
+    monkeypatch.setitem(evidence.SCENARIOS, "kerala-2018", s | {"history": ["2001-01-01", "2020-12-31"]})
+    assert evidence.years("kerala-2018") == ("2001", "2020")
+    nepal = evidence.SCENARIOS["nepal-2015"]
+    about = evidence.sources.get("impact", "nepal-2015", nepal, nepal["clock"])["source"]
+    assert about == "USGS impact file, version 9 from July 2015, so it was calculated after the incident's clock"
 
 
 def test_a_saved_incident_can_be_opened_again(web, opened):

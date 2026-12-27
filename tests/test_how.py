@@ -29,7 +29,7 @@ def test_the_page_tells_about_a_run_that_can_be_watched(told, tmp_path):
 def test_the_page_opens_from_the_bar_for_everyone():
     for coordinator in (True, False):
         page = dump(coordinator)
-        assert "How it works" in page and "How Storm Desk works" in page and len(page) < 300_000
+        assert "How it works" in page and "How Storm Desk works" in page and len(page) < 400_000
 
 
 def test_each_moment_says_which_groups_opened(told):

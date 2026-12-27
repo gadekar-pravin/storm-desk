@@ -170,7 +170,7 @@ KINDS = {
         ask_impact,
         read_impact,
         {
-            "source": "USGS impact file, version 9 from July 2015, so it was calculated after the incident's clock",
+            "source": "USGS impact file, version {impact_version} from {impact_from}, so it was calculated after the incident's clock",
             "unit": "shaking as intensity from 1 to 10",
         },
     ),
@@ -208,6 +208,7 @@ BROKEN = (ValueError, KeyError, TypeError, AttributeError, IndexError, Recursion
 def get(kind: str, scenario_id: str, s: dict, clock: str) -> dict:
     """One kind of evidence up to the clock, with its source, its unit, and whether it is live."""
     name, ask, read, about = KINDS[kind]
+    about = about | {"source": about["source"].format(**s)}
     why = "was not contacted because this start uses recorded copies"
     if os.environ.get("DESK_SOURCES") != "recorded":
         try:

@@ -366,6 +366,8 @@ These are the exact texts, as MCP tool errors. `tests/test_errors.py` produces e
 | Wrong arguments | `BAD_ARGUMENTS: assign_crew: "place" is missing. Nothing was changed. Example: {"incident_id": "kerala-flood-3f9a1c20", "base_revision": 3, "plan": "1", "crew": "boat-1", "place": "aluva"}` |
 | Unknown tool | `UNKNOWN_TOOL: There is no tool named assign_boat. Nothing was changed. Call search_tools with a few words, such as "assign crew".` |
 
+With more than one flood in `scenarios/` there is one more: a crew or a shelter of another scenario gets `NOT_HERE`, with those of this incident.
+
 **Not errors, but results with a warning:** a recorded copy was used; a place cannot be judged; a plan has shortfalls. The AI gets the facts and a suggested next step.
 
 The user sees a plain sentence for each failure, not the text for the model.
@@ -572,7 +574,7 @@ Waiting time may be shortened in the video, and is marked when it is.
 
 - River flow comes from a model with cells of about 5 km. It is not a gauge reading.
 - "High" is our own definition, not an official warning level.
-- The two scenarios are prepared. Another place needs a new scenario file.
+- The two scenarios are prepared. Another past flood or earthquake needs a new scenario file, and another kind of disaster needs code. The start page says so, and README.md has the steps.
 - The high levels were calculated once. If Open-Meteo recalculates its model, `scripts/record.py` has to run again.
 - The studio listens only on this computer, but any program or person using this computer can open the coordinator page. The AI cannot: it has no tool that opens web pages.
 
@@ -645,3 +647,10 @@ Outside the map nearly everything was black on white. The map did not change; th
 - **Any answer can be shown.** Values stand beside their names, lists of things are tables, and what is deeper is a part of its own. The code knows no tool, except for the search: its answer has the full schema of each tool, and the table names only the parameters. A switch shows the raw JSON, indented but otherwise as the AI got it. A test compares the window with every call in `replays/`: no value may be missing.
 - **The numbers of the calls never start again**, so a click in a tab that is behind cannot open another call. It gets "This call is no longer in the log."
 - **Not in it:** clicks of the coordinator. The log is about what the AI did.
+
+## The start page, changed on 27 December 2026
+
+- **The cards come from `scenarios/`.** The request in the card, its date and its picture belong to the scenario, so a new file is a new card. What was still written in the code about the two scenarios (the crews and shelters that a tool accepts, the years of the history, the month in a chart, the version of the impact file) comes from the file too. A file that is not complete is refused at the start, with what is missing.
+- **The request box stays free text.** The cards are the list to choose from; each one fills the box. A list instead of the box would hide what the app is about: the AI understands a request in the user's own words, and nothing is created for a place or a date that has no scenario.
+- **"Add your own scenario"** says what another flood or earthquake needs, and what is not possible without code.
+- **Two illustrations**, made with Gemini (Nano Banana) and named as such on the page. They are drawings in the colours of the app, without destroyed buildings or victims, because the exercise must not look like a photo of the real event. They are decoration, so a screen reader skips them. They stand only on the start page.

@@ -4,7 +4,7 @@ And the earthquakes after the main one, because the ready chart cannot name a do
 from collections import defaultdict
 from html import escape
 from itertools import pairwise
-from math import ceil, dist, hypot, sqrt
+from math import ceil, dist, floor, hypot, sqrt
 
 import evidence
 import planning
@@ -218,7 +218,8 @@ def tag(words: str, colour: str, way: tuple, r: float, marks: list[tuple], texts
 
 def quakes(main: float, others: list[dict]) -> str:
     """Each earthquake by hours after the main one and by magnitude. The two strongest have their names beside them."""
-    left, right, top, bottom, low = 26, 428, 14, 214, 4
+    left, right, top, bottom = 26, 428, 14, 214
+    low = min([4, *(floor(q["magnitude"]) for q in others)])
     high, last = max(ceil(main), low + 1), max(1, ceil(max((q["hours"] for q in others), default=1)))
 
     def x(hours: float) -> float:

@@ -5,13 +5,41 @@ from __future__ import annotations
 import json
 import math
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
 
 import sources
 
-SCENARIOS = {p.stem: json.loads(p.read_text(encoding="utf-8")) for p in sorted((sources.HERE / "scenarios").glob("*.json"))}
+NEEDED = {  # by every scenario, and by each kind
+    "all": "hazard slug title says request words date clock next_clock",
+    "flood": "first_day map history places rules crews shelters",
+    "earthquake": "event impact_version impact_from from around impact_file",
+}
+
+
+def read(file: Path) -> dict:
+    """One scenario. A new file that is not complete is refused at the start, and not in the middle of an incident."""
+    s = json.loads(file.read_text(encoding="utf-8"))
+    wanted = f"{NEEDED['all']} {NEEDED.get(s.get('hazard'), '')}".split()
+    wrong = [f"{k} is missing" for k in wanted if k not in s]
+    if s.get("hazard") not in ("flood", "earthquake"):
+        wrong.append("hazard has to be flood or earthquake")
+    if len(s.get("crews", [])) > 5:
+        wrong.append("it has more than five crews")
+    if wrong:
+        raise SystemExit(f'scenarios/{file.name} cannot be used: {"; ".join(wrong)}. See "Add a scenario" in README.md.')
+    return s
+
+
+SCENARIOS = {p.stem: read(p) for p in sorted((sources.HERE / "scenarios").glob("*.json"))}
 SMALLEST_RIVER = 10  # m³/s: with a lower high level, the model sees no real river there
 WATCH = 0.9  # of the high level
 KINDS = {"flood": ("flow", "rain"), "earthquake": ("quakes", "impact")}
+
+
+def years(scenario_id: str) -> tuple[str, str]:
+    """The first and the last year of the history that the high levels come from."""
+    first, last = SCENARIOS[scenario_id]["history"]
+    return first[:4], last[:4]
 
 
 def gather(scenario_id: str, clock: str) -> dict:

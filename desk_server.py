@@ -208,8 +208,9 @@ Id = Annotated[str, Field(description="The incident id, for example kerala-flood
 Revision = Annotated[int, Field(strict=True, description="The revision you last saw. If the incident changed since, nothing is saved.")]
 PlanId = Annotated[str, Field(description="The number of the plan, for example 1. Not its name.")]
 Place = Annotated[str, Field(description="A place id from the ranking, for example aluva")]
-Crew = Literal["boat-1", "boat-2", "boat-3", "boat-4", "reserve"]
-Shelter = Literal["aluva", "kochi", "thrissur", "kottayam"]
+Crew, Shelter = (  # of all scenarios; known() refuses one that belongs to another scenario
+    Literal[*dict.fromkeys(x["id"] for s in evidence.SCENARIOS.values() for x in s.get(kind, []))] for kind in ("crews", "shelters")
+)
 AN_ID = "kerala-flood-3f9a1c20"
 
 
@@ -264,11 +265,19 @@ def plan_of(incident: dict, plan_id: str) -> dict:
     )
 
 
+def known(incident: dict, crew: str, shelter: str | None) -> None:
+    """The crew and the shelter belong to this scenario."""
+    s = evidence.SCENARIOS[incident["scenario"]]
+    for what, asked, there in (("crew", crew, s["crews"]), ("shelter", shelter, s["shelters"])):
+        if asked and asked not in (ids := [x["id"] for x in there]):
+            raise ToolError(f"NOT_HERE: There is no {what} {asked} in this incident. Nothing was saved. Use one of: {', '.join(ids)}.")
+
+
 def safe_shelter(incident: dict, shelter: str | None) -> None:
     if shelter in (closed := planning.unsafe(incident)):
         safe = [s["id"].capitalize() for s in evidence.SCENARIOS[incident["scenario"]]["shelters"] if s["id"] not in closed]
         raise ToolError(
-            f"SHELTER_UNSAFE: The shelter in {shelter.capitalize()} is in an Extreme area on {planning.day(incident['clock'])}. Nothing was saved. Choose {', '.join(safe[:-1])} or {safe[-1]}, or leave the shelter out."
+            f"SHELTER_UNSAFE: The shelter in {shelter.capitalize()} is in an Extreme area on {planning.day(incident['clock'])}. Nothing was saved. {f'Choose {" or ".join(filter(None, (", ".join(safe[:-1]), safe[-1])))}, or leave' if safe else 'Leave'} the shelter out."
         )
 
 
@@ -314,7 +323,8 @@ def create_incident(
 ) -> dict:
     """Create, open or start a new incident for a disaster, such as a flood or an earthquake, at a place on a date. Creates the incident file."""
     match = next(
-        ((k, s) for k, s in evidence.SCENARIOS.items() if s["date"] == date and any(w in place.casefold() for w in s["words"])), None
+        ((k, s) for k, s in evidence.SCENARIOS.items() if s["date"] == date and any(w.casefold() in place.casefold() for w in s["words"])),
+        None,
     )
     if not match:
         raise ToolError(
@@ -413,15 +423,18 @@ def for_places(i: dict, kind: str, more) -> dict:
 def get_river_flow(incident_id: Id) -> dict:
     """Get the river flow (discharge) of every flood place on the incident's day, compared with its high level."""
 
+    i = store.load(incident_id)
+    first, last = evidence.years(i["scenario"])
+
     def row(p: dict, flow: float, ref: str) -> dict:
         if not evidence.judged(p):
             return {
                 "judged": False,
                 "why": "Cannot be judged from this source: the river is too small for the model. This does not mean that the place is safe.",
             }
-        return {"flow": round(flow), "high_level": round(p["high"]), "highest_day_1998_to_2017": round(p["record"]), "ref": ref}
+        return {"flow": round(flow), "high_level": round(p["high"]), f"highest_day_{first}_to_{last}": round(p["record"]), "ref": ref}
 
-    return for_places(store.load(incident_id), "flow", row)
+    return for_places(i, "flow", row)
 
 
 @tool(incident_id=AN_ID)
@@ -465,7 +478,7 @@ def rank_flood_places(incident_id: Id, base_revision: Revision) -> dict:
         | {
             "places": i["places"],
             "gaps": i["gaps"],
-            "meaning": "High: a flow exceeded on only 1% of the days from 1998 to 2017. This is our own definition, not an official warning level. to_move is simulated for this exercise.",
+            "meaning": f"High: a flow exceeded on only 1% of the days from {' to '.join(evidence.years(i['scenario']))}. This is our own definition, not an official warning level. to_move is simulated for this exercise.",
             "next": "Planning is open. Search for it.",
         }
     )
@@ -613,7 +626,7 @@ def create_plan(
     """Create and save a response plan: assign all crews to places at once. The plan is checked for conflicts and shortfalls."""
     with store.change(incident_id, base_revision, who()[0], f"created the plan {name}") as i:
         for a in actions:
-            known_place(i, a.place), safe_shelter(i, a.shelter)
+            known(i, a.crew, a.shelter), known_place(i, a.place), safe_shelter(i, a.shelter)
         if twice := [c for c, n in Counter(a.crew for a in actions).items() if n > 1]:
             raise ToolError(
                 f"CREW_TWICE: {', '.join(twice)} has more than one task. Nothing was saved. Give each crew one place, and send the whole plan again."
@@ -637,6 +650,7 @@ def assign_crew(
     """Assign one crew in a plan: send a crew (boat) to a place, move it, or free it. The other crews keep their place and shelter; all numbers are worked out again."""
     with store.change(incident_id, base_revision, who()[0], f"assigned {crew}") as i:
         old = plan_of(i, plan)
+        known(i, crew, shelter)
         if place is not None:
             known_place(i, place), safe_shelter(i, shelter)
         tasks = [a for a in old["actions"] if a["crew"] != crew] + ([{"crew": crew, "place": place, "shelter": shelter}] if place else [])

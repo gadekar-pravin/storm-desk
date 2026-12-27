@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import re
+from base64 import b64encode
 from datetime import datetime
+from functools import cache
 
-from prefab_ui.actions import SetInterval, SetState, ShowToast
+from prefab_ui.actions import Focus, SetInterval, SetState, ShowToast
 from prefab_ui.actions.mcp import CallTool, SendMessage, UpdateContext
 from prefab_ui.app import PrefabApp
 from prefab_ui.components import (
@@ -29,6 +31,7 @@ from prefab_ui.components import (
     Grid,
     Heading,
     Icon,
+    Image,
     Input,
     Loader,
     Metric,
@@ -211,26 +214,79 @@ def frame(coordinator: bool) -> PrefabApp:
     return app
 
 
-KERALA = "Kerala, 14 August 2018: the rivers are rising after days of heavy rain. Open an incident, find out which places are in danger, save a response plan, and show me the dashboard."
-NEPAL = "Kathmandu, 25 April 2015: a strong earthquake struck a few hours ago. Open an incident and show me where to look first."
+KERALA, NEPAL = (evidence.SCENARIOS[x]["request"] for x in ("kerala-2018", "nepal-2015"))
 
-EXAMPLES = (("flood", "Ends with a draft plan", KERALA), ("earthquake", "Ends with where to look first", NEPAL))
+ENDS = {"flood": "Ends with a draft plan", "earthquake": "Ends with where to look first"}
 
 
-def request_box(css_class: str = "") -> None:
+@cache
+def picture(scenario_id: str) -> str | None:
+    """The illustration of a scenario, inside the page: the app may not load anything from outside."""
+    file = evidence.sources.HERE / "scenarios" / f"{scenario_id}.webp"
+    return "data:image/webp;base64," + b64encode(file.read_bytes()).decode() if file.is_file() else None
+
+
+def request_box(css_class: str = "", example: str = "Ask the duty officer", box: str | None = None) -> None:
     """A form, so that the Enter key sends too. It never stands on the page twice."""
     with (
         Form(gap=2, on_submit=SendMessage("{{ words }}", on_success=SetState("words", ""), on_error=SAY)),
         Row(gap=2, align="stretch"),
     ):
         Input(
+            id=box,
             name="words",
-            placeholder="Ask the duty officer",
+            placeholder=example,
             aria_label="Your request to the duty officer",
             max_length=500,
             css_class=f"h-10 min-w-0 flex-1 {css_class}",
         )
         Button("Send", button_type="submit", css_class="h-10", disabled="{{ !words || desk.running || moving }}")
+
+
+def scenario(scenario_id: str, s: dict) -> None:
+    """One card of the start page. It fills the request box, so that the user sees what the duty officer will read."""
+    where, _, asks = s["request"].partition(": ")
+    if not asks:  # a new file without "place, date: text"
+        where, asks = s["says"], s["request"]
+    with Card():
+        if image := picture(scenario_id):
+            Image(src=image, alt="", css_class="scene")
+        with CardContent(css_class="flex flex-1 flex-col"), Column(gap=3, css_class="flex-1"):
+            with Row(gap=2, align="center", justify="between", css_class="flex-wrap"):
+                Text(s["hazard"].capitalize(), css_class="font-semibold")
+                Muted(ENDS[s["hazard"]])
+            Heading(where, level=3, css_class="narrow text-2xl")
+            Text(asks[:1].upper() + asks[1:], css_class="flex-1")
+            Button(
+                f"Try the {s['hazard']}",
+                aria_label=f"Try the {s['hazard']}: {where}",
+                variant="outline",
+                css_class="self-start",
+                on_click=[SetState("words", s["request"]), Focus("request")],  # on a phone the box is out of sight
+            )
+
+
+def your_own() -> None:
+    """How another disaster gets onto this page. README.md has the steps."""
+    with Card():
+        with CardHeader():
+            CardTitle("Add your own scenario")
+        with CardContent(), Column(gap=4):
+            Text(
+                "Storm Desk also works with other past floods or earthquakes if the evidence for them is available. Each scenario is a single file in the scenarios folder. Add the file, restart Storm Desk, and the scenario appears on this page."
+            )
+            with Grid(columns={"default": 1, "md": 2}, gap=6):
+                with Column(gap=1):
+                    Text("For an earthquake", css_class="font-semibold")
+                    Text(
+                        "Include the place, date, USGS number, and link to the USGS impact file. An earthquake scenario ends with where to look first, without crews or a plan."
+                    )
+                with Column(gap=1):
+                    Text("For a flood", css_class="font-semibold")
+                    Text(
+                        "Include the places with their coordinates, a coastline for the map, and simulated people, crews, and shelters. A script calculates the high river levels from Open-Meteo. The map can only show a coast in the west."
+                    )
+            Muted("A new type of disaster, such as a cyclone, requires new tools first. The README explains each step.")
 
 
 def welcome(coordinator: bool) -> None:
@@ -243,24 +299,19 @@ def welcome(coordinator: bool) -> None:
         with Column(gap=3):
             Heading("No incident is open", level=2, css_class="text-4xl leading-tight")
             Text(
-                "Describe a disaster to the duty officer."
+                f"Choose one of the {len(evidence.SCENARIOS)} scenarios below, or describe one in your own words. For any other place or date, nothing is created, and the duty officer tells you which scenarios are available."
                 if coordinator
                 else "This page shows what the coordinator opens. You cannot make changes here.",
                 css_class="text-lg",
             )
-            if coordinator:
-                request_box("text-base")  # beside a dashboard, the box stands under the conversation
+            if coordinator:  # beside a dashboard, the box stands under the conversation
+                request_box("text-base", 'Example: "Kerala, 14 August 2018: the rivers are rising"', "request")
         if coordinator:
-            with Grid(columns={"default": 1, "md": 2}, gap=6):
-                for hazard, ends, text in EXAMPLES:
-                    where, asks = text.split(": ", 1)
-                    with Card(), CardContent(css_class="h-full"), Column(gap=3, css_class="h-full"):
-                        with Row(gap=2, align="center", justify="between", css_class="flex-wrap"):
-                            Text(hazard.capitalize(), css_class="font-semibold")
-                            Muted(ends)
-                        Heading(where, level=3, css_class="narrow text-2xl")
-                        Text(asks[0].upper() + asks[1:], css_class="flex-1")
-                        Button(f"Try the {hazard}", variant="outline", css_class="self-start", on_click=SetState("words", text))
+            with Column(gap=2):
+                with Grid(columns={"default": 1, "md": 2}, gap=6):
+                    for scenario_id, s in evidence.SCENARIOS.items():
+                        scenario(scenario_id, s)
+                Muted("The images are illustrations created with Gemini.")
             with If("desk.replays.length"), Card():
                 with CardHeader():
                     CardTitle("Replay a saved run")
@@ -282,6 +333,8 @@ def welcome(coordinator: bool) -> None:
                 if coordinator:
                     Button("Open", variant="outline", size="sm", disabled=BUSY, on_click=open_incident("{{ $item.id }}"))
                 Text("{{ $item.title }}, {{ $item.clock }}, revision {{ $item.revision }}")
+        if coordinator:
+            your_own()
         with ForEach("desk.damaged"):
             Muted("{{ $item }} cannot be read. It was left unchanged.")
 
@@ -678,7 +731,7 @@ def numbers(i: dict, _: bool) -> None:
             quakes, impact = i["evidence"]["quakes"], i["evidence"]["impact"]
             Metric(label="Magnitude", value=str(quakes["main"]["magnitude"]))
             Metric(label="Strongest shaking, out of 10", value=f"{impact['strongest_shaking']:g}")
-            Metric(label="Later earthquakes, 4.5 or more", value=str(len(quakes["others"])))
+            Metric(label=f"Later earthquakes, {least(i)} or more", value=str(len(quakes["others"])))
             strong = sum(x["people"] for x in impact["people_by_shaking"] if x["shaking"] >= 7)
             Metric(label="People in shaking 7 or more (estimate)", value=f"{strong / 1e6:.1f} million")
             return
@@ -791,6 +844,11 @@ def what_if(i: dict) -> None:
 SHAKING = {6: "strong", 7: "very strong", 8: "severe", 9: "violent", 10: "extreme"}
 
 
+def least(i: dict) -> float:
+    """The magnitude from which other earthquakes are listed."""
+    return evidence.SCENARIOS[i["scenario"]]["around"]["minmagnitude"]
+
+
 def quake_charts(i: dict) -> None:
     quakes, exposed = i["evidence"]["quakes"], [x for x in i["evidence"]["impact"]["people_by_shaking"] if x["people"]]
     start = datetime.fromisoformat(quakes["main"]["time"])
@@ -802,7 +860,7 @@ def quake_charts(i: dict) -> None:
     with Card():
         with CardHeader():
             CardTitle("Earthquakes since the main one")
-            Muted("Each dot is one earthquake of magnitude 4.5 or more. Higher is stronger.")
+            Muted(f"Each dot is one earthquake of magnitude {least(i)} or more. Higher is stronger.")
         with CardContent():
             Svg(maps.quakes(quakes["main"]["magnitude"], plain(dots)))
     with Card():
@@ -1260,12 +1318,12 @@ def river(i: dict, p: dict | None, item: str) -> None:
                 for d, v in flow.items()
             ],
             x_axis="day",
-            x_axis_label="August 2018",
+            x_axis_label=f"{planning.day(i['clock']).split(' ', 1)[1]} {i['clock'][:4]}",
             height=240,
             series=[
                 ChartSeries(data_key="flow", label="Flow, m³/s", color=WATER),
                 ChartSeries(data_key="high", label="High", color=AMBER),
-                ChartSeries(data_key="top", label="Highest day 1998–2017", color=INK),
+                ChartSeries(data_key="top", label=f"Highest day {'–'.join(evidence.years(i['scenario']))}", color=INK),
             ],
             show_legend=True,
             show_y_axis=True,
