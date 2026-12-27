@@ -20,7 +20,7 @@ Open the address it prints, and ask:
 
 > Kerala, 14 August 2018: the rivers are rising after days of heavy rain. Open an incident, find out which places are in danger, save a response plan, and show me the dashboard.
 
-Then press **Next day**, let the duty officer explain the ways to repair the plan, tell it which one you want, and approve it.
+Then press **Next day**. The plan breaks, and the page offers ways to repair it. Select one to see who would be left behind, ask the duty officer to explain the trade-off, use it, submit it, and approve it.
 
 Without the page: `uv run python live.py "Kerala, 14 August 2018: ..."`. `GEMINI_MODEL` changes the model. `DESK_SOURCES=recorded` works without the internet, except for Gemini. The key is read from the environment and never saved.
 
@@ -65,7 +65,7 @@ HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and th
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in `logs/step-3/tests.txt`. The complete runs with Gemini are in `logs/step-3/`: every model call, tool call and answer.
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in `logs/step-4/tests.txt`. The complete runs with Gemini are in `logs/step-3/` and `logs/step-4/`: every model call, tool call and answer.
 
 ## Files
 
@@ -82,4 +82,4 @@ The tests run without an LLM and without the internet, over real HTTP with real 
 
 ## Not done yet
 
-The earthquake exercise has its tools and a plain table; its own dashboard follows. Trying out a repair on the page before you apply it follows too. River flow comes from a model with cells of about 5 km, not from gauges, and "high" is our own definition.
+The earthquake exercise has its tools and a plain table; its own dashboard follows. River flow comes from a model with cells of about 5 km, not from gauges, and "high" is our own definition.

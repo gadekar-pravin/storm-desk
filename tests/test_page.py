@@ -79,7 +79,7 @@ def test_a_click_that_changes_something_reaches_every_panel(web, opened):
                 "incident_id": before["desk"]["incident_id"],
                 "base_revision": before["desk"]["revision"],
                 "plan": "1",
-                "crew": "boat-3",
+                "crew": "boat-2",
                 "place": "idukki",
             },
         },
@@ -87,11 +87,8 @@ def test_a_click_that_changes_something_reaches_every_panel(web, opened):
     assert not r["isError"], r
     after = poll(web, seen=before["event"], item="aluva")
     assert after["event"] > before["event"] and after["desk"]["revision"] == before["desk"]["revision"] + 1
-    assert (
-        "'Boat 3'" not in str(before["main"])
-        and "'Boat 3'" in str(after["main"])
-        and f"revision {after['desk']['revision']}" in str(after["detail"])
-    )
+    assert "Chalakudy: 0 of 300 moved, 300 left behind" not in str(before["main"]) and "Chalakudy: 0 of 300 moved" in str(after["main"])
+    assert "The plan sends Boat 1 (400)." in str(after["detail"])
 
 
 def test_what_the_user_looks_at_reaches_the_ai(web, opened):
@@ -154,7 +151,7 @@ def test_a_long_message_is_refused_and_not_cut(web):
 def test_braces_in_a_text_are_only_text():
     bad = "{{{ desk.messages }}}"
     gap = {"place": "alappuzha", "why": "x", "report": {"text": bad, "by": "agent", "clock": "2018-08-14"}}
-    plan = {"id": "1", "name": bad, "actions": [], "conflicts": [], "shortfalls": []}
+    plan = {"id": "1", "name": bad, "actions": [], "conflicts": [], "shortfalls": [], "idle": [], "evidence_clock": "2018-08-14"}
     request = {"id": "r", "kind": "release", "reason": bad, "status": "waiting", "fingerprint": "f", "up_to_date": True}
     incident = {"id": "x", "hazard": "flood", "scenario": "kerala-2018", "title": bad, "goal": bad, "clock": "2018-08-14", "revision": 1}
     incident |= {"places": [], "gaps": [gap], "plans": [plan], "chosen_plan": "1", "request": request, "released": None}
@@ -213,8 +210,13 @@ def test_the_buttons_carry_a_plan_to_its_approval_and_on_to_the_next_day(web, op
 def test_the_observer_sees_no_decision_buttons(desk, flood):
     flood.step("rank_flood_places"), flood.step("create_plan", name="First", actions=FIRST), flood.step("submit_plan", reason="x")
     view = {r: desk(r, "open_dashboard", incident_id=flood.id, headline="x", panels=PANELS)[1]["view"] for r in ("coordinator", "observer")}
+    PLACES = {"Aluva", "Chalakudy", "Chengannur", "Idukki", "Kottayam", "Alappuzha"}
     assert {"Approve", "Decline", "Next day"} <= set(buttons(view["coordinator"]))
-    assert "Only the coordinator can decide." in str(view["observer"]) and set(buttons(view["observer"])) == {"Look closer"}
+    assert "Only the coordinator can decide." in str(view["observer"]) and set(buttons(view["observer"])) == PLACES | {
+        "What is known nearby",
+        "Look",
+        "Back to 100%",
+    }
 
 
 def test_stop_ends_the_run_and_the_next_one_works(web, opened):
@@ -253,7 +255,7 @@ def test_work_without_a_dashboard_is_shown_anyway_and_remembered(web, opened):
     assert f"The open incident is {made}." in settle(web)["desk"]["messages"][0]["text"]
 
 
-PANELS = ["numbers", "chart", "places", "plan", "gaps"]
+PANELS = ["numbers", "chart", "places", "plan", "repair", "gaps"]
 
 
 def test_every_panel_can_be_drawn_in_every_state(desk, flood):
@@ -279,7 +281,7 @@ def test_every_panel_can_be_drawn_in_every_state(desk, flood):
     assert "700 of 700" in draw(flood.id)
     flood.step("submit_plan", reason="x"), draw(flood.id)
     short = str(desk("coordinator", "open_dashboard", incident_id=flood.id, headline="x", panels=["numbers"])[1]["view"])
-    assert "Alappuzha cannot be judged" in short and "'Boat 1'" in short and "'106%'" in short  # also when the AI leaves them out
+    assert "Alappuzha cannot be judged" in short and "'Boat 1'" in short and "'percent': 106" in short  # also when the AI leaves them out
     flood.step("assign_crew", plan="1", crew="boat-2", place=None)
     assert "it can no longer be approved" in draw(flood.id)
     flood.step("delete_incident", reason="x")
@@ -289,6 +291,126 @@ def test_every_panel_can_be_drawn_in_every_state(desk, flood):
     flood.step("apply_repair", option="finish-places")
     text = draw(flood.id)
     assert "Aluva: 0 of 800 moved, 800 left behind." in text and "1,290 of 2,090" in text
+
+
+def every(view, kind):
+    """Every part of one type, in the order of the page."""
+    if isinstance(view, list):
+        return [x for v in view for x in every(v, kind)]
+    if not isinstance(view, dict):
+        return []
+    return [view] * (view.get("type") == kind) + [x for v in view.values() for x in every(v, kind)]
+
+
+def shown(desk, role, incident_id, *panels_):
+    return desk(role, "open_dashboard", incident_id=incident_id, headline="x", panels=list(panels_))[1]["view"]
+
+
+@pytest.fixture
+def broken(flood):
+    """15 August with the plan of 14 August."""
+    flood.step("rank_flood_places"), flood.step("create_plan", name="First", actions=FIRST), flood.step("advance_clock", role="coordinator")
+    return flood
+
+
+def test_a_broken_plan_brings_its_repairs_and_each_button_saves_what_was_previewed(desk, broken):
+    """The AI asked for the numbers only."""
+    view = shown(desk, "coordinator", broken.id, "numbers")
+    pages = every(view, "Page")
+    assert every(view, "RadioGroup")[0]["name"] == panels.own("pick", broken.id, 4)
+    assert [p["value"] for p in pages] == ["most-people", "no-place-left-out", "finish-places"]
+    for page, moved, left_out in zip(pages, ("1,686", "1,352", "1,290"), ("1", "0", "1"), strict=True):
+        metrics = {m["label"]: m["value"] for m in every(page, "Metric")}
+        assert metrics["People moved (simulated)"] == f"{moved} of 2,090" and metrics["Places left out"] == left_out
+        assert "Preview, not saved" in str(page) and "Who is left behind" in str(page)
+        assert buttons(page)["Use this repair"]["onClick"]["arguments"]["option"] == page["value"]
+        chart = every(page, "BarChart")[0]["data"]
+        assert f"{sum(row['moved'] for row in chart):,}" == moved and sum(row["moved"] + row["left"] for row in chart) == 2090
+    sent = buttons(pages[1])["Use this repair"]["onClick"]
+    ok, saved = desk("coordinator", sent["tool"], **sent["arguments"])
+    assert ok and saved["plan"]["name"] == "Leave no place out" and sum(a["people"] for a in saved["plan"]["actions"]) == 1352
+    for a in saved["plan"]["actions"]:
+        assert f"{a['people']} people to the shelter in {a['shelter'].capitalize()}" in str(pages[1])
+    after = shown(desk, "coordinator", broken.id, "numbers")
+    assert "Ways to repair" not in str(after)  # nothing is broken any more, and the AI did not ask for it
+    assert "This is the current plan" in str(shown(desk, "coordinator", broken.id, "repair"))
+    assert "Use this repair" not in buttons(shown(desk, "observer", broken.id, "repair"))
+
+
+def test_a_crew_gets_another_place_from_its_list(desk, broken):
+    broken.step("apply_repair", option="most-people")
+    lists = every(shown(desk, "coordinator", broken.id, "plan"), "Select")
+    assert len(lists) == 5 and not every(shown(desk, "observer", broken.id, "plan"), "Select")
+    sent = lists[0]["onChange"]
+    assert sent["arguments"]["place"] == "{{ $event == 'free' ? null : $event }}"
+    ok, new = desk("coordinator", sent["tool"], **(sent["arguments"] | {"place": "kottayam"}))
+    assert ok and {"crew": "boat-1", "place": "kottayam"}.items() <= new["plan"]["actions"][0].items()
+    names = {x["name"] for x in every(shown(desk, "coordinator", broken.id, "plan"), "Select")}
+    assert not names & {x["name"] for x in lists}  # so the page never shows a choice from an older revision
+
+
+def test_a_choice_never_reaches_another_incident_or_another_revision(desk, flood):
+    """Prefab keeps a value under its name for as long as the page is open."""
+
+    def names(incident_id):
+        view = shown(desk, "coordinator", incident_id, "plan", "numbers")
+        return {x["name"] for kind in ("Select", "RadioGroup", "Dialog", "Input") for x in every(view, kind)}
+
+    other = desk("agent", "create_incident", place="Kerala", date="2018-08-14", goal="Another one")[1]["incident_id"]
+    seen = []
+    for incident_id in (flood.id, other):
+        for n, (tool, args) in enumerate(
+            [("rank_flood_places", {}), ("create_plan", {"name": "P", "actions": FIRST}), ("submit_plan", {"reason": "x"})], 1
+        ):
+            assert desk("agent", tool, incident_id=incident_id, base_revision=n, **args)[0]
+        seen.append(names(incident_id))
+    assert len(seen[0]) == 7 and not seen[0] & seen[1]  # five crews, the dialog and its reason
+    flood.now["revision"] = 4
+    flood.step("assign_crew", plan="1", crew="boat-2", place=None)
+    view = shown(desk, "coordinator", flood.id, "plan")
+    assert not seen[0] & names(flood.id) and "Approve" not in buttons(view) and "Submit the plan again." in str(view)
+
+
+def test_the_slider_is_marked_as_a_preview_wherever_it_changes_something(desk, flood):
+    flood.step("rank_flood_places")
+    view = str(shown(desk, "observer", flood.id, "places"))  # the table without the chart
+    assert "Preview, not saved" in view and "Back to 100%" in view
+    assert "(97.94 >= limit ? 1 : 0)" in view or "(97.937 >= limit ? 1 : 0)" in view  # Idukki; its table says 98
+
+
+def test_the_dialog_shows_everything_that_is_approved(desk, broken):
+    broken.step("record_field_report", place="alappuzha", report="Water at the canal")
+    broken.step("apply_repair", option="no-place-left-out"), broken.step("submit_plan", reason="x")
+    text = str(every(shown(desk, "coordinator", broken.id, "numbers"), "Dialog")[0])
+    for part in (
+        "Chalakudy: 116 of 600 moved, 484 left behind",
+        "Alappuzha cannot be judged",
+        "Extreme",
+        "Reserve: 116 to Thrissur",
+        "Goal: Reach the places in danger first",
+        "Open-Meteo river model",
+        "Report from the agent, 15 August: Water at the canal",
+        broken.id,
+    ):
+        assert part in text
+
+
+def test_a_gap_says_what_is_known_nearby_and_takes_a_report(desk, flood):
+    flood.step("rank_flood_places")
+    see = lambda role: desk(role, "show_panel", incident_id=flood.id, kind="place", item="alappuzha")[1]["view"]
+    assert "does not mean that it is safe" in str(see("observer")) and "Save the report" not in buttons(see("observer"))
+    sent = buttons(see("coordinator"))["Save the report"]["onClick"]
+    assert desk("coordinator", sent["tool"], **(sent["arguments"] | {"report": "Water near the canal"}))[0]
+    assert "Report from the coordinator, 14 August: Water near the canal" in str(see("observer"))
+
+
+def test_the_tools_tab_says_what_is_open_and_what_the_ai_has_found(flood):
+    before = studio.tree(None, set(), set())
+    assert sum("parentId" in n for n in before) == 25 and "Planning, closed: no incident_id was given" in str(before)
+    incident = {"hazard": "flood", "plans": [], "chosen_plan": None, "gaps": [], "places": []}
+    text = str(studio.tree(incident, {"get_river_flow", "get_rainfall"}, {"get_rainfall"}))
+    assert "Flood evidence, open: the hazard is a flood" in text and "Earthquake evidence, closed" in text
+    assert "get_river_flow, found" in text and "get_rainfall, used" in text and "rank_flood_places, not found yet" in text
 
 
 class Server:
@@ -301,7 +423,9 @@ class Server:
         if name == "poll_desk":
             self.during()
         found = args["incident_id"] in self.files
-        incident = {"revision": self.files.get(args["incident_id"]), "clock": f"clock of {args['incident_id']}"}
+        clock = f"clock of {args['incident_id']}"
+        incident = {"revision": self.files.get(args["incident_id"]), "clock": clock, "hazard": "flood"}
+        incident |= {"plans": [], "chosen_plan": None, "gaps": [], "places": []}
         return SimpleNamespace(
             is_error=not found,
             content=[] if found else [SimpleNamespace(type="text", text="NO_INCIDENT: gone")],

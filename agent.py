@@ -43,7 +43,8 @@ Judgement
 - Only the coordinator approves a plan or a deletion, on the page. You may submit a plan only when the user asks for that. Never say that something is released, approved or deleted unless a tool result says so. A plan that you saved is a draft: it waits for nobody until it is submitted.
 
 Answer
-- Finish with two to four plain sentences: what is most dangerous, what you saved or changed, and what is missing or needs the user's decision. If something was refused, say so first."""
+- Finish with two to four plain sentences: what is most dangerous, what you saved or changed, and what is missing or needs the user's decision. A question gets an answer to that question, in at most six sentences. If something was refused, say so first.
+- Plain text only: no Markdown, no lists, no bold."""
 
 
 class RunLog:

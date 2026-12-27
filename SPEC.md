@@ -1,6 +1,6 @@
 # Storm Desk: specification
 
-**Status:** approved on 27 December 2026. Steps 0 to 3 are built and their gates hold (section 12).
+**Status:** approved on 27 December 2026. Steps 0 to 4 are built and their gates hold (section 12).
 
 Facts marked *checked* were tested on 27 December 2026 against the live data sources, or with `prefab-ui` 0.22.0 and `fastmcp` 4.2.11. Section 14 lists what is not proven.
 
@@ -158,8 +158,8 @@ desk_server.py   MCP server over local HTTP; owns incidents, evidence, plans and
 **One app, three slots.**
 
 1. `desk_home` returns the frame once, when the page opens.
-2. `open_dashboard` returns the main area. When the AI calls it, `studio.py` passes the result to the page, which puts it into `Slot("main")`. The tool only reads. It changes no file.
-3. `show_panel` returns one part for `Slot("detail")`.
+2. `open_dashboard` returns the main area. When the AI calls it, `studio.py` draws it again with the rights of the page and passes it on, and the page puts it into `Slot("main")`. The tool only reads. It changes no file.
+3. `show_panel` returns one place for `Slot("detail")`, in the side column, so that opening it moves nothing.
 
 What the user has typed is kept outside the slots, so that a refresh cannot delete it.
 
@@ -266,14 +266,16 @@ The same idea is used for knowledge (`read_playbook` loads a short guide only wh
 | Main chart | `LineChart`: flow as % of the high level, with a constant series at 100% | `ScatterChart`: earthquakes by time and magnitude |
 | Places | `DataTable` with a level `Badge` and a `Sparkline`; a click opens the place | `DataTable` with shaking and population; "no figure" where it is missing |
 | Second part | Plan board: one `Card` per crew with place, shelter, people and `Progress` | `BarChart`: people by strength of shaking |
-| Detail | Place, gap, repair, comparison or approval | City or earthquake |
-| Side panel | `Tabs`: Conversation, Tool log, Tools | The same |
+| Repair | The options, side by side. Always shown while the chosen plan has a conflict. | None |
+| Approval | A `Dialog` with everything that is approved | The same, for a deletion |
+| Detail | A place, or a gap | City |
+| Side panel | `Tabs`: Duty officer, Tool log, Tools | The same |
 
 ### The repair, the centre of the app
 
-After "Next day", the detail area shows the options as cards, for example "Move the most people", "Leave no place out" and "Finish as many places as possible".
+After "Next day", the main area shows the options, for example "Move the most people", "Leave no place out" and "Finish as many places as possible".
 
-1. **Select one.** The numbers, the bars per place and the plan board change at once, marked "Preview, not saved". People left behind are named first: "Kottayam: 0 of 150".
+1. **Select one.** The numbers, the bars per place and the crews change at once, marked "Preview, not saved". People left behind are named first: "Kottayam: 0 of 150".
 2. **Ask.** "Explain this trade-off" sends the AI the selected option (`SendMessage`).
 3. **Use it.** `CallTool(apply_repair)` saves it as a new plan.
 4. **Submit and approve**, without leaving the screen.
@@ -286,8 +288,8 @@ After "Next day", the detail area shows the options as cards, for example "Move 
 | Give a crew another place with `Select` | `CallTool(assign_crew)`; the plan is checked and the numbers change |
 | Press "Next day" | `CallTool(advance_clock)`, then `SendMessage` to the AI |
 | Move the slider "Treat as High from … %" | A preview in the chart and table. It is not saved. |
-| Fill in a gap | `Form` with the report; `CallTool(record_field_report)` |
-| Compare plans | `BarChart` per place and a table, side by side; "Choose this one" calls `CallTool(choose_plan)` |
+| Fill in a gap | `Input` with the report; `CallTool(record_field_report)` |
+| Compare plans | `BarChart` per place and a table, in the plan card; "Choose this one" calls `CallTool(choose_plan)` |
 | Press "Submit for approval" | `CallTool(submit_plan)`; the approval opens in a `Dialog` |
 | Approve or decline | `CallTool(decide)` |
 
@@ -455,8 +457,6 @@ A last live run showed one more: the tool said "598 of 600" under `left_behind`,
 
 Left for later steps:
 
-- Step 4: the page can show a new main area with the clock of the old one for a second, if the clock moves between two questions of the same poll.
-- Step 4: a click that is already on its way can overlap with a new request to the AI. The revision protects the file, so one of the two is refused.
 - Step 5: the observer page does not yet show the coordinator's incident, and the page is blank for a moment while the 5 MB renderer loads.
 
 **Step 1, built on 27 December 2026.** The evidence is real. The table in section 2 comes out of the tools, by test (typed in by hand, from recorded copies) and live. The tests in `tests/test_evidence.py` also cover failing sources, the time rule, gaps, the incident file and damaged files.
@@ -482,11 +482,22 @@ Two advisors reviewed it before the commit. Fixed because of them: a new goal di
 
 Two advisors reviewed it before the commit. Fixed because of them: an old headline stayed after a change (the page now writes one from the file until the AI writes a new one); the decision did not always show the levels it is about, nor name the plans that a deletion takes with it; in the terminal, "next-day" could move the clock of another incident; and the README named a test output that was not there. The logs were made before these fixes.
 
+**Step 4, built on 27 December 2026.** The whole story can be played in the browser, by hand and with Gemini. The logs of one live conversation are in `logs/step-4/`.
+
+- **The repair.** All options are drawn at once, and the page only switches between them (`RadioGroup` and `Pages`). So the numbers, bars and crews change without a call, and a look saves nothing. "Use this repair" saves exactly what was shown, by test.
+- **The plan board.** One card for each crew with a `Select`. A change goes through `assign_crew`, so the plan is checked again at once.
+- **The slider** moves the line in the chart, the count, and the levels in the table, which then carry a question mark.
+- **A place** opens beside the tables: its flow in m³/s with both levels, its rain, and the crews that go there. A gap shows what is known nearby and takes a report from the field.
+- **The "Tools" tab** shows all packs as a `Tree`, open or closed with the reason, and which tools the AI has found and used.
+- The page writes its own headline from the file as soon as the state changes, until the AI writes a new one. While the user works on a plan, the plan stays at the top.
+- A choice on the page (a crew's place, a repair, an open dialog, a typed reason) belongs to one revision of one incident. Any change closes the dialog, so nobody can approve something other than what they opened.
+- Accepted: if the incident changes between the two questions of one poll, the page shows the newer state a second later. Every button carries the revision that it was drawn with, so a click on an old state is refused.
+
 **If 0a fails:** use FastMCP's own approach, a browser MCP client behind a local proxy, with the versions it pins (`fastmcp/cli/apps_dev.py`).
 
 **If 0d needs too many calls:** when a pack opens, send its definitions in compact form with the result, instead of only its name.
 
-**If we must cut:** the slider, then the comparison chart, then `update_incident` from the page. Never steps 0, 5 or 6: they are what the feedback asked for.
+**If we must cut:** the slider, then the comparison chart. Never steps 0, 5 or 6: they are what the feedback asked for.
 
 ## 13. The video (about 4 minutes)
 

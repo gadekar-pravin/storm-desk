@@ -26,6 +26,7 @@ from starlette.responses import FileResponse, HTMLResponse, JSONResponse
 from starlette.routing import Route
 
 import agent
+import stage
 
 HERE = Path(__file__).parent
 ROLES = ("observer", "agent", "coordinator")
@@ -40,13 +41,12 @@ PAGE_MAY_CALL = {
     "apply_repair",
     "choose_plan",
     "submit_plan",
-    "update_incident",
 }
 MAX_TEXT = 500
 WAIT = "The duty officer is still working. Wait for the answer, then send this again."
 
 
-EVERY_PANEL = ("numbers", "chart", "places", "plan", "gaps")
+EVERY_PANEL = ("numbers", "repair", "plan", "chart", "places", "gaps")
 
 
 class Refused(Exception):
@@ -72,6 +72,18 @@ def step(event: dict) -> dict:
     }
 
 
+def tree(incident: dict | None, received: set[str], used: set[str]) -> list[dict]:
+    """The tool packs for the page: what is open now and why, and which of the tools the AI has found and used."""
+    nodes = [{"id": "always", "label": "Always visible: search_tools, call_tool, open_dashboard"}]
+    for pack, (is_open, why) in stage.packs(incident).items():
+        nodes.append({"id": pack, "label": f"{pack}, {'open' if is_open else 'closed'}: {why}"})
+        nodes += [
+            {"id": t, "label": f"{t}, {'used' if t in used else 'found' if t in received else 'not found yet'}", "parentId": pack}
+            for t in stage.PACKS[pack]
+        ]
+    return nodes
+
+
 class Desk:
     """One page and its conversation. The incident itself lives in the MCP server."""
 
@@ -88,6 +100,8 @@ class Desk:
         self.revision: int | None = None
         self.clock = ""
         self.received: set[str] = set()
+        self.used: set[str] = set()
+        self.incident_now: dict | None = None  # as the last poll saw it
         self.task: asyncio.Task | None = None
         self.lock = asyncio.Lock()
 
@@ -141,6 +155,8 @@ class Desk:
                     if not drawn["isError"] and self.show is show:
                         self.main, self.revision, self.clock = drawn["structuredContent"]["view"], incident["revision"], incident["clock"]
                         self.event += 1
+                if self.show is show:
+                    self.incident_now = incident
             if args.get("seen") == self.event:
                 return {"event": self.event}
             out = {
@@ -155,6 +171,7 @@ class Desk:
                     "steps": self.steps[:-31:-1],
                     "running": self.running,
                     "received": len(self.received) + 3,
+                    "packs": tree(self.incident_now if self.show else None, self.received, self.used),
                 },
             }
             item = args.get("item")
@@ -183,6 +200,8 @@ class Desk:
         def heard(event: dict) -> None:
             if event["event"] == "tool":
                 self.steps.append(step(event))
+                if event["ok"]:
+                    self.used.add(self.steps[-1]["tool"])
             elif event["event"] == "received":
                 self.received |= set(event["tools"])
             self.event += 1

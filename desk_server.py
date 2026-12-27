@@ -766,11 +766,11 @@ def open_dashboard(
     incident_id: Id,
     headline: Annotated[str, Field(description="One sentence for the user: what matters most now", max_length=140)],
     panels: Annotated[
-        list[Literal["numbers", "chart", "places", "plan", "gaps"]],
+        list[Literal["numbers", "chart", "places", "plan", "repair", "gaps"]],
         Field(
-            description="Which panels to show, most important first. chart: the rivers day by day. plan: crews, shelters, and who is left behind.",
+            description="Which panels to show, most important first. chart: the rivers day by day. plan: crews, shelters, and who is left behind. repair: the repair options side by side, for the user to try out.",
             min_length=1,
-            max_length=5,
+            max_length=6,
         ),
     ],
 ):
@@ -794,7 +794,7 @@ def poll_desk(incident_id: str | None = None) -> dict:
 @tool(page=True, incident_id=AN_ID, kind="place", item="aluva")
 def show_panel(incident_id: Id, kind: Literal["place"], item: Annotated[str, Field(max_length=40)]):
     """One part for the detail area."""
-    return show.place(store.load(incident_id), item)
+    return show.place(store.load(incident_id), item, "approve" in who()[1])
 
 
 @tool("decide", page=True, incident_id=AN_ID, base_revision=4)

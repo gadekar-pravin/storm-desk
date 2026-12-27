@@ -1,4 +1,4 @@
-"""The Prefab parts of the page. A simple dashboard; step 4 adds the repair, the plan board and the interactive chart."""
+"""The Prefab parts of the page: the frame, the dashboard of a flood, and one place in detail."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ from prefab_ui.actions import SetInterval, SetState, ShowToast
 from prefab_ui.actions.mcp import CallTool, SendMessage, UpdateContext
 from prefab_ui.app import PrefabApp
 from prefab_ui.components import (
+    Accordion,
+    AccordionItem,
     Alert,
     AlertDescription,
     AlertTitle,
@@ -18,23 +20,38 @@ from prefab_ui.components import (
     CardHeader,
     CardTitle,
     Column,
+    DataTable,
+    DataTableColumn,
+    Dialog,
     Grid,
     Heading,
     Input,
     Metric,
     Muted,
+    Page,
+    Pages,
+    Progress,
+    Radio,
+    RadioGroup,
     Row,
+    Select,
+    SelectOption,
+    Slider,
     Slot,
+    Tab,
     Table,
     TableBody,
     TableCell,
     TableHead,
     TableHeader,
     TableRow,
+    Tabs,
     Text,
+    Tree,
 )
-from prefab_ui.components.charts import ChartSeries, LineChart
-from prefab_ui.components.control_flow import ForEach, If
+from prefab_ui.components.base import defer
+from prefab_ui.components.charts import BarChart, ChartSeries, LineChart, Sparkline
+from prefab_ui.components.control_flow import Else, ForEach, If
 from prefab_ui.rx import auto_name_namespace
 
 import evidence
@@ -67,6 +84,19 @@ def name(place: str) -> str:
     return place.replace("-", " ").title()
 
 
+def say(text: str) -> str:
+    """A sentence from the checks for people: names instead of ids, and a capital letter."""
+    ids = {x["id"] for s in evidence.SCENARIOS.values() for kind in ("places", "crews") for x in s.get(kind, [])}
+    text = re.sub(r"[a-z][a-z0-9-]+", lambda m: name(m[0]) if m[0] in ids else m[0], text)
+    return text[:1].upper() + text[1:]
+
+
+def own(what: str, *of) -> str:
+    """The name of something on the page that belongs to one incident, or to one revision of it. Prefab keeps a value under its name for as
+    long as the page is open, so a shared name would carry an old choice into another incident."""
+    return re.sub(r"\W", "_", "_".join(map(str, (what, *of))))
+
+
 def look() -> SetInterval:
     """Ask for news every second. The slots are filled again only when something changed, and never with an answer older than the last one.
     What the user types lives outside the slots. The detail belongs to one incident and closes with it."""
@@ -84,6 +114,7 @@ def look() -> SetInterval:
                     "detail", f"{{{{ {other} ? null : ({newer} && $result.item && $result.item == item ? $result.detail : detail) }}}}"
                 ),
                 SetState("item", f"{{{{ {other} ? '' : item }}}}"),
+                SetState("limit", f"{{{{ {newer} && $result.desk.clock != desk.clock || {other} ? 100 : limit }}}}"),
                 SetState("main", f"{{{{ {newer} ? $result.main : main }}}}"),
                 SetState("desk", f"{{{{ {newer} ? $result.desk : desk }}}}"),
                 SetState("lost", False),
@@ -95,12 +126,12 @@ def look() -> SetInterval:
 def frame(coordinator: bool) -> PrefabApp:
     """The page that is opened once and never loaded again."""
     state = {
-        "desk": {"event": -1, "incident_id": None, "clock": "", "messages": [], "steps": [], "running": False, "received": 3},
+        "desk": {"event": -1, "incident_id": None, "clock": "", "messages": [], "steps": [], "running": False, "received": 3, "packs": []},
         "main": None,
         "detail": None,
         "item": "",
         "words": "",
-        "reason": "",
+        "limit": 100,
         "lost": False,
     }
     with PrefabApp(title="Storm Desk", state=state, on_mount=look()) as app:
@@ -122,49 +153,55 @@ def frame(coordinator: bool) -> PrefabApp:
                                 "places are in danger, save a response plan, and show me the dashboard."
                             )
                     Slot("main")
-                    Slot("detail")
-                with Column(gap=3, css_class="min-w-0"):
-                    with Card():
-                        with CardHeader():
-                            CardTitle("Duty officer")
-                        with CardContent(), Column(gap=3):
-                            with If("desk.running"), Row(gap=2, align="center"):
-                                Badge("Working", variant="info")
-                                Button("Stop", variant="outline", size="sm", on_click=CallTool("stop_run", arguments={}, on_error=SAY))
-                            Input(name="words", placeholder="Ask the duty officer")
-                            Button(
-                                "Send",
-                                disabled="{{ !words || desk.running }}",
-                                on_click=SendMessage("{{ words }}", on_success=SetState("words", ""), on_error=SAY),
-                            )
-                            with ForEach("desk.messages"):
-                                Text("{{ $item.who }}: {{ $item.text }}")
-                    with Card():
-                        with CardHeader():
-                            CardTitle("Tool log")
-                            Muted("The duty officer started with 3 tools and has received {{ desk.received }} of 28 so far.")
-                        with CardContent(), Column(gap=2):
-                            with ForEach("desk.steps"), Column(gap=0):
-                                Text("{{ $item.ok ? '' : 'Refused: ' }}{{ $item.tool }} {{ $item.for }}", css_class="font-mono text-sm")
-                                with If("$item.said"):
-                                    Muted("{{ $item.said }}")
+                with Column(gap=3, css_class="min-w-0 lg:sticky lg:top-4 lg:self-start lg:max-h-screen lg:overflow-y-auto p-px"):
+                    Slot("detail")  # beside the tables, so that a click never moves them
+                    side()
     return app
+
+
+def side() -> None:
+    """What the AI said, what it did, and which tools it has."""
+    with Card(), CardContent(), Tabs(name="side", value="talk"):
+        with Tab("Duty officer", value="talk"), Column(gap=3):
+            with If("desk.running"), Row(gap=2, align="center"):
+                Badge("Working", variant="info")
+                Button("Stop", variant="outline", size="sm", on_click=CallTool("stop_run", arguments={}, on_error=SAY))
+            Input(name="words", placeholder="Ask the duty officer")
+            Button(
+                "Send",
+                disabled="{{ !words || desk.running }}",
+                on_click=SendMessage("{{ words }}", on_success=SetState("words", ""), on_error=SAY),
+            )
+            with ForEach("desk.messages"):
+                Text("{{ $item.who }}: {{ $item.text }}")
+        with Tab("Tool log", value="log"), Column(gap=2):
+            Muted("Newest first.")
+            with ForEach("desk.steps"), Column(gap=0):
+                Text("{{ $item.ok ? '' : 'Refused: ' }}{{ $item.tool }} {{ $item.for }}", css_class="font-mono text-sm")
+                with If("$item.said"):
+                    Muted("{{ $item.said }}")
+        with Tab("Tools", value="tools"), Column(gap=2):
+            Muted(
+                "The duty officer started with 3 tools and has received {{ desk.received }} of 28 so far. The rest it has to search for, and it finds only what is open."
+            )
+            Tree(aria_label="Tool packs", name="pack", nodes="{{ desk.packs }}")
 
 
 def main_area(incident: dict, headline: str, order: list[str], coordinator: bool) -> PrefabApp:
     """What the AI chose to show. The headline is its own; every number comes from the file. A decision that waits always comes first."""
-    s, stages = evidence.SCENARIOS[incident["scenario"]], stage.packs(incident)
-    i, headline = plain(incident), plain(headline)
-    waits = i["request"] if i["request"] and i["request"]["status"] == "waiting" else None
-    # Two things never depend on the AI: the plan that the user is asked about with its evidence, and what cannot be judged.
-    order = list(dict.fromkeys([*order, *(["plan", "places"] if waits and waits["kind"] == "release" else []), "gaps"]))
-    draw = {"numbers": numbers, "chart": chart, "places": places, "plan": plan, "gaps": gaps}
+    s, i, r = evidence.SCENARIOS[incident["scenario"]], plain(incident), incident["request"]
+    waits, p = bool(r and r["status"] == "waiting"), stage.chosen(incident)
+    # Three things never depend on the AI: a broken plan with its repairs, the plan that the user is asked about, and what cannot be judged.
+    # Without a headline the user is at work on the plan, so it stays at the top.
+    must = ["repair", "plan"] if p and (p["conflicts"] or not headline.strip()) else []
+    order = [*(["numbers"] if order[0] == "numbers" else []), *must, *order, *(["plan", "places"] if p and waits else []), "gaps"]
+    draw = {"numbers": numbers, "chart": chart, "places": places, "plan": plan, "repair": repair, "gaps": gaps}
     with auto_name_namespace("main"):
         with PrefabApp(css_class="p-0") as app:
             with Column(gap=4):
                 with Card():
                     with CardHeader():
-                        CardTitle(headline if headline.strip() else facts(i))
+                        CardTitle(plain(headline) if headline.strip() else facts(i))
                         with Row(gap=2, align="center"):
                             Muted(f"{i['title']}, {planning.day(i['clock'])} {i['clock'][:4]}, revision {i['revision']}")
                             if coordinator and s["next_clock"] and i["clock"] != s["next_clock"]:
@@ -176,8 +213,8 @@ def main_area(incident: dict, headline: str, order: list[str], coordinator: bool
                     with Card(), CardContent():
                         Text("No evidence is saved yet, so nothing is judged.")
                 else:
-                    for panel in order:
-                        draw[panel](i, coordinator and stages["Release"][0])
+                    for panel in dict.fromkeys(order):
+                        draw[panel](i, coordinator)
                     sources(i)
     return app
 
@@ -216,55 +253,93 @@ def decision(i: dict, coordinator: bool) -> None:
     """Everything that the approval is about. The fingerprint that goes back proves which version was on the screen."""
     r, p = i["request"], stage.chosen(i)
     delete = r["kind"] == "delete"
-    with Card():
-        with CardHeader():
-            CardTitle("Delete this incident?" if delete else f"Release plan {p['id']}, {p['name']}?")
-            Muted(f"{i['id']}. Reason given: {r['reason']}")
-        with CardContent(), Column(gap=2):
-            if not r["up_to_date"]:
-                Text(
-                    "Something changed after this was submitted, so it can no longer be approved. "
-                    + ("Ask for the deletion again if you still want it." if delete else "Submit it again.")
-                )
-                return
-            if delete:
-                Text("The incident and its evidence will be lost. This cannot be undone.")
-                for q in i["plans"]:
-                    Text(f"• Also lost: plan {q['id']}, {q['name']}")
-            else:
-                Text("The plan is shown below. If you approve it, you accept:" if p["shortfalls"] or i["gaps"] else "Nothing is left open.")
-                for text in p["shortfalls"]:
-                    Text(f"• {text[0].upper()}{text[1:]}")
-                for g in i["gaps"]:
-                    Text(f"• {name(g['place'])} cannot be judged" + (f". Report: {g['report']['text']}" if g["report"] else ""))
-            if not coordinator:
-                Muted("Only the coordinator can decide.")
-                return
-            shown = {"incident_id": i["id"], "request_id": r["id"], "fingerprint_shown": r["fingerprint"]}
-            Input(name="reason", placeholder="If you decline: why?", max_length=200)
-            with Row(gap=2):
-                Button(
-                    "Delete for good" if delete else "Approve",
-                    variant="destructive" if delete else "default",
-                    disabled=BUSY,
-                    on_click=CallTool(
-                        "decide",
-                        arguments=shown | {"decision": "approve"},
-                        on_success=ShowToast("Deleted" if delete else "Approved", variant="success"),
-                        on_error=SAY,
-                    ),
-                )
-                Button(
-                    "Decline",
-                    variant="outline",
-                    disabled=BUSY,
-                    on_click=CallTool(
-                        "decide",
-                        arguments=shown | {"decision": "decline", "reason": "{{ reason }}"},
-                        on_success=[ShowToast("Declined", variant="success"), SetState("reason", "")],
-                        on_error=SAY,
-                    ),
-                )
+    title = "Delete this incident?" if delete else f"Release plan {p['id']}, {p['name']}?"
+    if not r["up_to_date"]:
+        with Alert():
+            AlertTitle("The request to delete this incident is out of date" if delete else "The submitted plan is out of date")
+            again = "Ask for the deletion again if you still want it." if delete else "Submit the plan again."
+            AlertDescription(f"Something changed after the request, so it can no longer be approved. Nothing was done. {again}")
+        return
+    with Alert():
+        AlertTitle(title)
+        AlertDescription(
+            "This waits for the coordinator's decision. Nothing is deleted yet."
+            if delete
+            else "This waits for the coordinator's decision. Nothing is released yet."
+        )
+        with Dialog(
+            title=title, description=f"Reason given: {r['reason']}", name=own("ask", i["id"], i["revision"])
+        ):  # any change closes it
+            Button("Look and decide" if coordinator else "Look", size="sm")
+            with Column(gap=3, css_class="max-h-[70vh] overflow-y-auto"):
+                Muted(f"{i['title']}, {planning.day(i['clock'])} {i['clock'][:4]}, {i['id']}")
+                Text(f"Goal: {i['goal']}")
+                if delete:
+                    Text("The incident and its evidence will be lost. This cannot be undone.")
+                    for q in i["plans"]:
+                        Text(f"• Also lost: plan {q['id']}, {q['name']}")
+                else:
+                    asked(i, p)
+                if not coordinator:
+                    Muted("Only the coordinator can decide.")
+                    return
+                shown = {"incident_id": i["id"], "request_id": r["id"], "fingerprint_shown": r["fingerprint"]}
+                reason = own("reason", i["id"], i["revision"])
+                Input(name=reason, placeholder="If you decline: why?", max_length=200)
+                with Row(gap=2):
+                    Button(
+                        "Delete for good" if delete else "Approve",
+                        variant="destructive" if delete else "default",
+                        disabled=BUSY,
+                        on_click=CallTool(
+                            "decide",
+                            arguments=shown | {"decision": "approve"},
+                            on_success=ShowToast("Deleted" if delete else "Approved", variant="success"),
+                            on_error=SAY,
+                        ),
+                    )
+                    Button(
+                        "Decline",
+                        variant="outline",
+                        disabled=BUSY,
+                        on_click=CallTool(
+                            "decide",
+                            arguments=shown | {"decision": "decline", "reason": f"{{{{ {reason} || '' }}}}"},
+                            on_success=ShowToast("Declined", variant="success"),
+                            on_error=SAY,
+                        ),
+                    )
+
+
+def asked(i: dict, p: dict) -> None:
+    """A release in full: what is accepted comes before what is done."""
+    if behind := left_out(i, p["actions"]):
+        Text("If you approve, you accept that people are left behind:", css_class="font-medium")
+        for text in behind:
+            Text(f"• {text}")
+    for g in i["gaps"]:
+        Text(f"• {name(g['place'])} cannot be judged. {reported(g)}")
+    with Table():
+        with TableHeader(), TableRow():
+            for head in ("Place", "Level", "Moved (simulated)", "By"):
+                TableHead(head)
+        with TableBody():
+            for x in i["places"]:
+                there = [a for a in p["actions"] if a["place"] == x["id"]]
+                with TableRow():
+                    TableCell(name(x["id"]))
+                    with TableCell():
+                        Badge(x["level"].title(), variant=LEVELS[x["level"]])
+                    TableCell(f"{sum(a['people'] for a in there):,} of {x['to_move']:,}")
+                    TableCell("; ".join(f"{name(a['crew'])}: {a['people']} to {name(a['shelter'])}" for a in there) or "nobody")
+    for text in p.get("idle", []):
+        Muted(f"{say(text)}.")
+    sources(i)
+
+
+def reported(g: dict) -> str:
+    r = g["report"]
+    return f"Report from the {r['by']}, {planning.day(r['clock'])}: {r['text']}" if r else ""
 
 
 def numbers(i: dict, _: bool) -> None:
@@ -274,14 +349,18 @@ def numbers(i: dict, _: bool) -> None:
             Metric(label="Places with strong shaking", value=str(len(i["places"])))
             Metric(label="Without a population figure", value=str(len(i["gaps"])))
             return
-        need, p = planning.needs(i), stage.chosen(i)
-        got = planning.moved(p or {"actions": []}, need)
-        crews = evidence.SCENARIOS[i["scenario"]]["crews"]
-        busy = {a["crew"] for a in p["actions"] if a["people"]} if p else set()
+        p = stage.chosen(i)
         Metric(label="Places High or worse", value=str(sum(x["level"] in ("high", "extreme") for x in i["places"])))
-        Metric(label="People moved (simulated)", value=f"{sum(got.values()):,} of {sum(need.values()):,}")
-        Metric(label="Places left out", value=str(sum(n > 0 and not got[x] for x, n in need.items())))
-        Metric(label="Free crews", value=str(len(crews) - len(busy)))
+        achieved(i, p["actions"] if p else [])
+
+
+def achieved(i: dict, actions: list[dict]) -> None:
+    """What a set of tasks does for the people, as three numbers."""
+    need = planning.needs(i)
+    got, busy = planning.moved({"actions": actions}, need), {a["crew"] for a in actions if a["people"]}
+    Metric(label="People moved (simulated)", value=f"{sum(got.values()):,} of {sum(need.values()):,}")
+    Metric(label="Places left out", value=str(sum(n > 0 and not got[p] for p, n in need.items())))
+    Metric(label="Free crews", value=str(len(planning.capacity(i["scenario"])) - len(busy)))
 
 
 def chart(i: dict, _: bool) -> None:
@@ -290,50 +369,108 @@ def chart(i: dict, _: bool) -> None:
     shown = [p for p in evidence.SCENARIOS[i["scenario"]]["places"] if evidence.judged(p)]
     flows = i["evidence"]["flow"]["values"]
     rows = [
-        {"day": planning.day(d), "limit": 100} | {p["id"]: round(100 * flows[p["id"]][d] / p["high"]) for p in shown}
+        {"day": planning.day(d), "limit": "{{ limit }}"} | {p["id"]: round(100 * flows[p["id"]][d] / p["high"]) for p in shown}
         for d in flows[shown[0]["id"]]
     ]
     with Card():
         with CardHeader():
             CardTitle("Rivers, in % of their high level")
-        with CardContent():
+        with CardContent(), Column(gap=3):
             LineChart(
                 aria_label="River flow for each day, in percent of the high level of each place",
                 data=rows,
                 x_axis="day",
-                height=260,
+                height=240,
                 series=[ChartSeries(data_key=p["id"], label=name(p["id"]), color=c) for p, c in zip(shown, COLOURS, strict=True)]
-                + [ChartSeries(data_key="limit", label="High level", color="#666666")],
+                + [ChartSeries(data_key="limit", label="High from here", color="#666666")],
                 show_legend=True,
                 show_y_axis=True,
                 animate=False,
             )
+            with Row(gap=3, align="center"):
+                Text("What if High started at {{ limit }}%?", css_class="whitespace-nowrap")
+                Slider(name="limit", min=80, max=150, step=1, value=100, aria_label="Treat as High from this percentage")
+            what_if(i)
+
+
+def exact(i: dict, p: dict) -> float:
+    """The flow in % of the high level, not rounded to a whole number: 97.9 is not 98."""
+    high = next(x["high"] for x in evidence.SCENARIOS[i["scenario"]]["places"] if x["id"] == p["id"])
+    return round(100 * i["evidence"]["flow"]["values"][p["id"]][i["clock"]] / high, 3)
+
+
+def what_if(i: dict) -> None:
+    """Stands wherever the slider changes something, because the AI can show the table without the chart."""
+    now = sum(p["level"] in ("high", "extreme") for p in i["places"])
+    count = " + ".join("1" if p["level"] == "extreme" else f"({exact(i, p)} >= limit ? 1 : 0)" for p in i["places"])
+    with If("limit != 100"), Row(gap=2, align="center"):
+        Badge("Preview, not saved", variant="info")
+        Text(
+            f"If High started at {{{{ limit }}}}%, {{{{ {count} }}}} places would be High or worse. Now: {now}."
+            + (" Extreme stays, because it has its own limit." if any(p["level"] == "extreme" for p in i["places"]) else "")
+        )
+        Button("Back to 100%", variant="outline", size="sm", on_click=SetState("limit", 100))
 
 
 def places(i: dict, _: bool) -> None:
-    flood = i["hazard"] == "flood"
+    flood, p = i["hazard"] == "flood", stage.chosen(i)
+    got = planning.moved(p or {"actions": []}, planning.needs(i)) if flood else {}
+    rows = []
+    with defer():  # the cells belong to the table, not to the card around it
+        for x in i["places"]:
+            row = {
+                "place": Button(name(x["id"]), variant="link", size="sm", on_click=open_place(i["id"], x["id"])),
+                "level": Badge(x["level"].title(), variant=LEVELS[x["level"]]),
+            }
+            if flood:
+                if x["level"] != "extreme":
+                    seen = f"{exact(i, x)} >= limit ? 'High?' : {exact(i, x)} >= {evidence.WATCH} * limit ? 'Watch?' : 'Normal?'"
+                    row["level"] = Badge(
+                        f"{{{{ limit == 100 ? '{x['level'].title()}' : ({seen}) }}}}",
+                        variant=f"{{{{ limit == 100 ? '{LEVELS[x['level']]}' : 'outline' }}}}",
+                    )
+                flow = Sparkline(
+                    aria_label=f"River flow at {name(x['id'])}", data=list(i["evidence"]["flow"]["values"][x["id"]].values()), height=24
+                )
+                row |= {"flow": flow, "percent": x["percent"], "need": x["to_move"], "got": got[x["id"]]}
+            else:
+                row |= {"shaking": x["shaking"], "people": "no figure" if x["people"] is None else x["people"]}
+            rows.append(row)
+        if flood:
+            rows += [
+                {
+                    "place": Button(name(g["place"]), variant="link", size="sm", on_click=open_place(i["id"], g["place"])),
+                    "level": Badge("Unknown", variant="outline"),
+                    "flow": "cannot be judged",
+                }
+                for g in i["gaps"]
+            ]
+    heads = (
+        [
+            ("place", "Place"),
+            ("level", "Level"),
+            ("flow", "Flow so far"),
+            ("percent", "% of high"),
+            ("need", "To move"),
+            ("got", "Moved"),
+        ]
+        if flood
+        else [("place", "Place"), ("level", "Level"), ("shaking", "Shaking"), ("people", "People")]
+    )
+    numeric = {"percent", "need", "got", "shaking", "people"}
     with Card():
         with CardHeader():
             CardTitle("Places")
-        with CardContent(), Table():
-            with TableHeader(), TableRow():
-                for head in (
-                    ("Place", "Level", "Of its high level", "To move (simulated)", "")
-                    if flood
-                    else ("Place", "Level", "Shaking", "People", "")
-                ):
-                    TableHead(head)
-            with TableBody():
-                for p in i["places"]:
-                    with TableRow():
-                        TableCell(name(p["id"]))
-                        with TableCell():
-                            Badge(p["level"].title(), variant=LEVELS[p["level"]])
-                        TableCell(f"{p['percent']}%" if flood else str(p["shaking"]))
-                        people = p["to_move"] if flood else p["people"]
-                        TableCell("no figure" if people is None else f"{people:,}")
-                        with TableCell():
-                            Button("Look closer", variant="outline", size="sm", on_click=open_place(i["id"], p["id"]))
+            Muted("Click a place to look closer." + (" The people to move and those moved by the plan are simulated." if flood else ""))
+        with CardContent(), Column(gap=3):
+            if flood:
+                what_if(i)
+            DataTable(
+                columns=[
+                    DataTableColumn(key=k, header=h, sortable=k in numeric, align="right" if k in numeric else "left") for k, h in heads
+                ],
+                rows=rows,
+            )
 
 
 def state_of(i: dict) -> tuple[str, str]:
@@ -348,10 +485,22 @@ def state_of(i: dict) -> tuple[str, str]:
     return "Draft", "secondary"
 
 
-def plan(i: dict, may_submit: bool) -> None:
-    p = stage.chosen(i)
+def left_out(i: dict, actions: list[dict]) -> list[str]:
+    """Who a plan leaves behind, the most people first."""
+    need = planning.needs(i)
+    got = planning.moved({"actions": actions}, need)
+    worst = sorted((p for p in need if got[p] < need[p]), key=lambda p: got[p] - need[p])
+    return [f"{name(p)}: {got[p]} of {need[p]} moved, {need[p] - got[p]} left behind" for p in worst]
+
+
+def capacities(i: dict) -> dict:
+    return planning.capacity(i["scenario"])
+
+
+def plan(i: dict, coordinator: bool) -> None:
     if i["hazard"] == "earthquake":
         return
+    p, stages = stage.chosen(i), stage.packs(i)
     with Card():
         with CardHeader():
             CardTitle(f"Plan {p['id']}, {p['name']}" if p else "No plan is saved yet")
@@ -360,52 +509,221 @@ def plan(i: dict, may_submit: bool) -> None:
                     words, colour = state_of(i)
                     Badge(words, variant=colour)
                     Badge("Simulated", variant="outline")
-                    if words == "Waiting for approval":
-                        Muted("The decision is at the top of the page.")
-                    if len(i["plans"]) > 1:
-                        Muted(f"{len(i['plans'])} plans are saved; this one is chosen.")
         if not p:
             return
         with CardContent(), Column(gap=3):
             for text in p["conflicts"]:
                 with Alert(variant="destructive"):
                     AlertTitle("Conflict")
-                    AlertDescription(f"{text[0].upper()}{text[1:]}.")
-            for text in p["shortfalls"]:
-                Text(f"{text[0].upper()}{text[1:]}.")
-            with Table():
-                with TableHeader(), TableRow():
-                    for head in ("Crew", "Place", "Shelter", "People"):
-                        TableHead(head)
-                with TableBody():
-                    for a in p["actions"]:
-                        with TableRow():
-                            for cell in (name(a["crew"]), name(a["place"]), name(a["shelter"]), f"{a['people']:,}"):
-                                TableCell(cell)
-            if may_submit and state_of(i)[0] in ("Draft", "Declined"):
+                    AlertDescription(f"{say(text)}.")
+            for text in left_out(i, p["actions"]):
+                Text(f"{text}.")
+            board(i, p["actions"], p["id"] if coordinator else None)
+            for text in p.get("idle", []):  # an older file has no such list
+                Muted(f"{say(text)}.")
+            if coordinator and stages["Release"][0] and state_of(i)[0] in ("Draft", "Declined"):
                 Button(
                     "Submit for approval",
                     disabled=BUSY,
                     on_click=CallTool(
                         "submit_plan",
                         arguments={"incident_id": i["id"], "base_revision": i["revision"], "reason": "Submitted on the page"},
+                        on_success=SetState(own("ask", i["id"], i["revision"] + 1), True),
                         on_error=SAY,
                     ),
                 )
+            if stages["Compare"][0]:
+                with Accordion(), AccordionItem(f"Compare the {len(i['plans'])} saved plans"):
+                    compare(i, coordinator)
+
+
+def board(i: dict, actions: list[dict], plan_id: str | None) -> None:
+    """One card for each crew. With a plan_id, the user can give a crew another place."""
+    s, tasks, can = evidence.SCENARIOS[i["scenario"]], {a["crew"]: a for a in actions}, capacities(i)
+    need = planning.needs(i)
+    with Grid(columns={"default": 1, "sm": 2, "xl": 3}, gap=3):
+        for c in s["crews"]:
+            a, crew = tasks.get(c["id"]), c["id"]
+            place = a["place"] if a else "free"
+            with Card(css_class="py-3"), CardContent(css_class="px-3"), Column(gap=2):
+                with Row(gap=2, align="center", justify="between"):
+                    Text(name(crew), css_class="font-medium")
+                    Muted(f"from {name(c['home'])}" + (f", after {c['ready_after_hours']} hours" if c["ready_after_hours"] else ""))
+                if plan_id:
+                    choice = own("at", crew, i["id"], i["revision"])
+                    with If("desk.running"):
+                        Text(name(place))
+                    with (
+                        Else(),
+                        Select(
+                            name=choice,
+                            value=place,
+                            size="sm",
+                            aria_label=f"Place of {name(crew)}",
+                            on_change=move(i, plan_id, crew, place, choice),
+                        ),
+                    ):
+                        for p in need:
+                            if need[p] or p == place:
+                                SelectOption(value=p, label=f"{name(p)}, up to {can[crew][p]}", disabled=not can[crew][p] and p != place)
+                        SelectOption(value="free", label="Free")
+                else:
+                    Text(name(place))
+                if a:
+                    Progress(value=a["people"], max=can[crew][place] or 1, size="sm", aria_label=f"People moved by {name(crew)}")
+                    Muted(f"{a['people']} people to the shelter in {name(a['shelter'])}")
+
+
+def move(i: dict, plan_id: str, crew: str, before: str, choice: str) -> CallTool:
+    return CallTool(
+        "assign_crew",
+        arguments={
+            "incident_id": i["id"],
+            "base_revision": i["revision"],
+            "plan": plan_id,
+            "crew": crew,
+            "place": "{{ $event == 'free' ? null : $event }}",
+        },
+        on_error=[SAY, SetState(choice, before)],
+    )
+
+
+def repair(i: dict, coordinator: bool) -> None:
+    """The hard choice. Every option is drawn at once and the page only switches between them, so a look costs nothing and saves nothing."""
+    if not stage.packs(i)["Repair"][0] or state_of(i)[0] not in ("Conflict", "Draft", "Declined"):
+        return
+    found, top = planning.options(i)
+    if not found:
+        return
+    total, now = sum(planning.needs(i).values()), stage.chosen(i)["actions"]
+    where, pick = {a["crew"]: a["place"] for a in now}, own("pick", i["id"], i["revision"])
+    with Card():
+        with CardHeader():
+            CardTitle("Ways to repair the plan")
+            Muted(
+                "Select one to see what it does. Nothing is saved until " + ("you use it." if coordinator else "the coordinator uses it.")
+            )
+        with CardContent(), Column(gap=4):
+            with RadioGroup(name=pick, value=found[0]["option"], aria_label="Ways to repair the plan"):
+                for o in found:
+                    Radio(option=o["option"], label=f"{o['name']}: {sum(a['people'] for a in o['actions']):,} of {total:,} people")
+            with Pages(name=pick, value=found[0]["option"]):
+                for o in found:
+                    same = sorted(o["actions"], key=str) == sorted(now, key=str)
+                    with Page(o["name"], value=o["option"]), Column(gap=3):
+                        with Row(gap=2, align="center"):
+                            Badge("This is the current plan" if same else "Preview, not saved", variant="secondary" if same else "info")
+                            Badge("Simulated", variant="outline")
+                        if behind := left_out(i, o["actions"]):
+                            with Alert():
+                                AlertTitle("Who is left behind")
+                                AlertDescription(". ".join(behind) + ".")
+                        else:
+                            Text("Everyone who has to be moved from the ranked places is moved.")
+                        with Row(gap=6):
+                            achieved(i, o["actions"])
+                            changed = sum(where.get(c) != {a["crew"]: a["place"] for a in o["actions"]}.get(c) for c in capacities(i))
+                            Metric(label="Crews with a new place", value=str(changed))
+                        bars(i, o["actions"])
+                        board(i, o["actions"], None)
+                        with Row(gap=2):
+                            if coordinator and not same:
+                                Button(
+                                    "Use this repair",
+                                    disabled=BUSY,
+                                    on_click=CallTool(
+                                        "apply_repair",
+                                        arguments={"incident_id": i["id"], "base_revision": i["revision"], "option": o["option"]},
+                                        on_success=ShowToast(f"Saved as a new plan: {o['name']}", variant="success"),
+                                        on_error=SAY,
+                                    ),
+                                )
+                            Button(
+                                "Explain this trade-off",
+                                variant="outline",
+                                disabled=BUSY,
+                                on_click=SendMessage(
+                                    f'Explain the trade-off of the repair "{o["name"]}": who gains and who is left behind, compared with the other options?',
+                                    on_error=SAY,
+                                ),
+                            )
+            if (best := max(sum(a["people"] for a in o["actions"]) for o in found)) < top:
+                Muted(
+                    f"A plan that moves {top:,} people exists. It is not offered, because for {top - best} more people it leaves more places out."
+                )
+
+
+def bars(i: dict, actions: list[dict]) -> None:
+    need = planning.needs(i)
+    got = planning.moved({"actions": actions}, need)
+    BarChart(
+        aria_label="People moved and left behind, for each place",
+        data=[{"place": name(p), "moved": got[p], "left": n - got[p]} for p, n in need.items() if n],
+        x_axis="place",
+        series=[
+            ChartSeries(data_key="moved", label="Moved", color=COLOURS[0]),
+            ChartSeries(data_key="left", label="Left behind", color=COLOURS[1]),
+        ],
+        height=200,
+        stacked=True,
+        show_y_axis=True,
+        show_legend=True,
+        animate=False,
+    )
+
+
+def compare(i: dict, coordinator: bool) -> None:
+    need, shown = planning.needs(i), i["plans"][-4:]
+    got = {p["id"]: planning.moved(p, need) for p in shown}
+    with Column(gap=3):
+        if len(shown) < len(i["plans"]):
+            Muted("The four newest are shown.")
+        BarChart(
+            aria_label="People moved from each place, for each plan",
+            data=[{"place": name(x), "need": n} | {f"plan{k}": got[k][x] for k in got} for x, n in need.items() if n],
+            x_axis="place",
+            series=[ChartSeries(data_key=f"plan{p['id']}", label=f"Plan {p['id']}", color=c) for p, c in zip(shown, COLOURS, strict=False)]
+            + [ChartSeries(data_key="need", label="To move", color="#999999")],
+            height=220,
+            show_legend=True,
+            show_y_axis=True,
+            animate=False,
+        )
+        with Table():
+            with TableHeader(), TableRow():
+                for head in ("Plan", "People moved", "Places left out", "Conflicts", ""):
+                    TableHead(head)
+            with TableBody():
+                for p in shown:
+                    with TableRow():
+                        TableCell(f"{p['id']}, {p['name']}")
+                        TableCell(f"{sum(got[p['id']].values()):,}")
+                        TableCell(str(sum(n > 0 and not got[p["id"]][x] for x, n in need.items())))
+                        TableCell(str(len(p["conflicts"])))
+                        with TableCell():
+                            if p["id"] == i["chosen_plan"]:
+                                Badge("Chosen", variant="secondary")
+                            elif coordinator:
+                                Button(
+                                    "Choose this one",
+                                    variant="outline",
+                                    size="sm",
+                                    disabled=BUSY,
+                                    on_click=CallTool(
+                                        "choose_plan",
+                                        arguments={"incident_id": i["id"], "base_revision": i["revision"], "plan": p["id"]},
+                                        on_error=SAY,
+                                    ),
+                                )
 
 
 def gaps(i: dict, _: bool) -> None:
     for g in i["gaps"]:
         with Alert():
             AlertTitle(f"{name(g['place'])} cannot be judged")
-            AlertDescription(
-                f"{g['why'][0].upper()}{g['why'][1:]}. This does not mean that it is safe."
-                + (
-                    f" Report from the {g['report']['by']}, {planning.day(g['report']['clock'])}: {g['report']['text']}"
-                    if g["report"]
-                    else ""
-                )
-            )
+            AlertDescription(f"{g['why'][0].upper()}{g['why'][1:]}. This does not mean that it is safe. {reported(g)}")
+            with Row():
+                Button("What is known nearby", variant="outline", size="sm", on_click=open_place(i["id"], g["place"]))
 
 
 def sources(i: dict) -> None:
@@ -434,26 +752,100 @@ def open_place(incident_id: str, place: str) -> list:
     ]
 
 
-def place(incident: dict, item: str) -> PrefabApp:
-    incident, item = plain(incident), plain(item)
-    p = next((p for p in incident["places"] if p["id"] == item), None)
+def place(incident: dict, item: str, coordinator: bool) -> PrefabApp:
+    """One place, with what is known about it. For a gap: what is known nearby, and a way to report from the field."""
+    i, item = plain(incident), plain(item)
+    p, gap = (next((x for x in some if x[k] == item), None) for some, k in ((i["places"], "id"), (i["gaps"], "place")))
     with auto_name_namespace("detail"):
-        with PrefabApp(css_class="p-0") as app:
-            with Card(), CardContent():
-                if p is None:
+        with PrefabApp(css_class="p-0") as app, Card():
+            with CardHeader(), Row(gap=2, align="center", justify="between"):
+                CardTitle(name(item))
+                if p:
+                    Badge(p["level"].title(), variant=LEVELS[p["level"]])
+                elif gap:
+                    Badge("Unknown", variant="outline")
+            with CardContent(), Column(gap=3):
+                if not p and not gap:
                     Text(f"{item} is not a ranked place.")
+                elif i["hazard"] == "flood":
+                    river(i, p, item)
                 else:
-                    known = f"{p['percent']}% of its high level" if incident["hazard"] == "flood" else f"shaking {p['shaking']}"
-                    Text(f"{name(item)}: {p['level'].title()}, {known}, revision {incident['revision']}")
-                    others = [q["id"] for q in incident["places"] if q["id"] != item]
-                    with Row(gap=2):
-                        Button(f"Next: {name(others[0])}", on_click=open_place(incident["id"], others[0]))
-                        Button(
-                            "Ask about this place",
-                            variant="outline",
-                            on_click=SendMessage(f"Why is {name(item)} {p['level']}?", on_error=SAY),
-                        )
-                        Button(
-                            "Close", variant="ghost", on_click=[SetState("item", ""), SetState("detail", None), UpdateContext(content="")]
-                        )
+                    Text(f"Shaking {p['shaking']}. People: {'no figure' if p['people'] is None else format(p['people'], ',')}.")
+                if gap:
+                    unknown(i, gap, coordinator)
+                with Row(gap=2):
+                    Button(
+                        "Ask about this place",
+                        size="sm",
+                        disabled=BUSY,
+                        on_click=SendMessage(f"What is known about {name(item)}, and how sure is it?", on_error=SAY),
+                    )
+                    Button(
+                        "Close",
+                        variant="ghost",
+                        size="sm",
+                        on_click=[SetState("item", ""), SetState("detail", None), UpdateContext(content="")],
+                    )
     return app
+
+
+def river(i: dict, p: dict | None, item: str) -> None:
+    about = next(x for x in evidence.SCENARIOS[i["scenario"]]["places"] if x["id"] == item)
+    flow, rain = (i["evidence"][kind]["values"][item] for kind in ("flow", "rain"))
+    if p:
+        Text(f"{flow[i['clock']]:,.0f} m³/s on {planning.day(i['clock'])}, {p['percent']}% of its high level.")
+        LineChart(
+            aria_label=f"River flow at {name(item)} in m³/s, with its high level",
+            data=[
+                {"day": planning.day(d)[:2].strip(), "flow": round(v), "high": round(about["high"]), "top": round(about["record"])}
+                for d, v in flow.items()
+            ],
+            x_axis="day",
+            x_axis_label="August 2018",
+            height=170,
+            series=[
+                ChartSeries(data_key="flow", label="Flow, m³/s", color=COLOURS[0]),
+                ChartSeries(data_key="high", label="High", color=COLOURS[1]),
+                ChartSeries(data_key="top", label="Highest day 1998–2017", color="#666666"),
+            ],
+            show_legend=True,
+            show_y_axis=True,
+            animate=False,
+        )
+    Text(f"Rain: {rain[i['clock']]:.0f} mm on {planning.day(i['clock'])}, {sum(rain.values()):.0f} mm since {planning.day(min(rain))}.")
+    BarChart(
+        aria_label=f"Rain at {name(item)} for each day, in mm",
+        data=[{"day": planning.day(d)[:2].strip(), "rain": round(v)} for d, v in rain.items()],
+        x_axis="day",
+        height=110,
+        series=[ChartSeries(data_key="rain", label="Rain, mm", color=COLOURS[0])],
+        show_legend=False,
+        show_y_axis=True,
+        animate=False,
+    )
+    if p and (plan_ := stage.chosen(i)):
+        sent = [f"{name(a['crew'])} ({a['people']})" for a in plan_["actions"] if a["place"] == item]
+        Text(f"To move: {p['to_move']} (simulated). The plan sends {', '.join(sent) or 'nobody'}.")
+
+
+def unknown(i: dict, gap: dict, coordinator: bool) -> None:
+    Text(f"This place cannot be judged: {gap['why']}. That does not mean that it is safe.")
+    near = evidence.substitutes(i, gap["place"])[1]
+    Muted(say(near["what"]) + (f", is {near['level'].title()}" if "level" in near else "") + f". {near['limit']}")
+    if gap["report"]:
+        Text(reported(gap))
+    if coordinator:
+        report = own("report", i["id"], gap["place"], i["clock"])
+        Input(name=report, placeholder="What does the field report?", max_length=300)
+        Button(
+            "Save the report",
+            variant="outline",
+            size="sm",
+            disabled=f"{{{{ !{report} || desk.running }}}}",
+            on_click=CallTool(
+                "record_field_report",
+                arguments={"incident_id": i["id"], "base_revision": i["revision"], "place": gap["place"], "report": f"{{{{ {report} }}}}"},
+                on_success=[SetState(report, ""), ShowToast("Report saved. It does not close the gap.", variant="success")],
+                on_error=SAY,
+            ),
+        )
