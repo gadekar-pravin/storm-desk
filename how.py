@@ -47,7 +47,7 @@ COMPARED = HERE / "logs" / "step-7" / "compare.json"
 MOMENTS = {
     0: ("Start", "Only the first group is open. Everything else requires an incident."),
     1: ("Incident opened", "This is a flood, so the flood tools open. The earthquake tools stay closed."),
-    2: ("Places ranked", "Now planning makes sense. One place cannot be judged, so the tools for missing evidence open too."),
+    2: ("Places ranked", "Planning makes sense now. One place cannot be judged, so the tools for missing evidence also open."),
     3: ("Plan saved", "The plan has no conflicts, so it can be submitted."),
     4: ("Next day", "The rivers rise and the plan breaks. The repair tools open, and the option to submit closes."),
     5: ("Repair saved", "There are two plans now, so they can be compared. The new plan has no conflicts and can be submitted."),
@@ -57,7 +57,7 @@ MOMENTS = {
 BOXES = {
     "you": (16, 14, 164, 54, "You", "the coordinator"),
     "dashboard": (276, 14, 164, 54, "Dashboard", "made with Prefab"),
-    "ai": (16, 146, 164, 58, "Duty officer", "an AI, Gemini"),
+    "ai": (16, 146, 164, 58, "Duty officer", "an AI (Gemini)"),
     "search": (32, 292, 112, 58, "Search", "for tools"),
     "guard": (172, 292, 104, 58, "Guard", "checks calls"),
     "tools": (304, 292, 120, 58, "Tools", f"{len(stage.PACK_OF)} in {len(stage.PACKS)} groups"),
@@ -148,13 +148,13 @@ STEPS = (  # what stands in the list, what it says, and what lights up in the pi
         "ai call guard query search found",
     ),
     (
-        "The server checks the call and saves",
+        "The server checks the call, then saves",
         "A guard checks who is asking, whether the tool is open, and whether the incident has changed. Only then does the tool run. Here, it creates the incident file on this computer.",
         "ai call guard run tools save file",
     ),
     (
         "A tool gathers the evidence",
-        "River levels come from Open-Meteo, and earthquake data comes from USGS. If a source does not respond, a recorded copy is used and the page says so. This run was started with recorded copies, so it did not contact the sources.",
+        "River flow data is from Open-Meteo; earthquake data is from USGS. If a source does not respond, a recorded copy is used, and the page notes this. This run started with recorded copies, so it did not contact the sources.",
         "ai call guard run tools fetch internet",
     ),
     (
@@ -212,7 +212,7 @@ def steps(example: list[tuple[str, str]]) -> None:
             for n, (title, _, lit) in enumerate(STEPS, 1):
                 names = [BOXES[b][4] for b in lit.split() if b in BOXES]
                 with Page(title, value=str(n)):
-                    Svg(picture({*lit.split()}, f"Step {n}, {title}. Parts at work: {', '.join(names)}."))
+                    Svg(picture({*lit.split()}, f"Step {n}, {title}. Parts involved: {', '.join(names)}."))
         with Div(css_class="min-w-0 lg:col-start-1 lg:row-start-2"), Pages(name="how_step", value="1"):
             for n, ((title, text, _), (call, said)) in enumerate(zip(STEPS, example, strict=True), 1):
                 with Page(title, value=str(n)), Column(gap=3):
@@ -235,7 +235,7 @@ def steps(example: list[tuple[str, str]]) -> None:
                     )
         with (
             Div(css_class="min-w-0 lg:col-start-1 lg:row-start-1"),
-            RadioGroup(name="how_step", value="1", css_class="choices short", aria_label="Steps of the request"),
+            RadioGroup(name="how_step", value="1", css_class="choices short", aria_label="Request steps"),
         ):
             for n, (title, *_) in enumerate(STEPS, 1):
                 Radio(option=str(n), label=f"{n}. {title}")
@@ -301,8 +301,8 @@ def honest() -> None:
                 "globe",
                 "Real",
                 (
-                    "River levels and rain from Open-Meteo. They come from a model, not a gauge.",
-                    "Earthquakes, shaking, and an estimate of how many people felt it, from USGS.",
+                    "Open-Meteo river flow and rain come from a model, not a gauge.",
+                    "From USGS: earthquakes, shaking, and an estimate of how many people felt it.",
                 ),
             ),
             (

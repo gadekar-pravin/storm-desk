@@ -116,7 +116,7 @@ DID = {
     "list_resources": ("Plan", "Checked crews and shelters"),
     "read_playbook": ("Plan", "Reviewed the playbook"),
     "create_plan": ("Plan", "Saved a response plan"),
-    "assign_crew": ("Plan", "Changed where a crew goes"),
+    "assign_crew": ("Plan", "Updated a crew's assignment"),
     "check_plan": ("Plan", "Checked the plan"),
     "suggest_repairs": ("Plan", "Searched for ways to repair the plan"),
     "apply_repair": ("Plan", "Saved a repair as a new plan"),

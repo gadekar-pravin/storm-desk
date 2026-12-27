@@ -48,7 +48,7 @@ def gist(tool: str, args: dict, answer: dict) -> str:
         places, plan = answer.get("places"), answer.get("plan")
         if tool == "search_tools":
             found = ", ".join(t["name"] for t in answer["open_now"])
-            return f"Found {found}" if found else " ".join(c["why"] for c in answer.get("closed_now", [])) or "Found nothing"
+            return f"Found {found}" if found else " ".join(c["why"] for c in answer.get("closed_now", [])) or "Nothing found"
         if tool == "create_incident":
             return f"{args['place']}, {args['date']}"
         if tool in ("get_river_flow", "get_rainfall"):
@@ -136,7 +136,7 @@ def log(say) -> None:
 
 def older() -> None:
     with If("desk.more_calls"):
-        Muted("{{ desk.more_calls }} earlier calls are not listed. Previous call in the window goes back to them.")
+        Muted("{{ desk.more_calls }} earlier calls are not listed. Use Previous call in the window to go back to them.")
 
 
 def window() -> None:
@@ -232,7 +232,7 @@ def found(answer: dict) -> None:
                 for t in tools
             ]
         )
-        Muted("The types and descriptions of the parameters are in the raw JSON.")
+        Muted("Types and descriptions of the parameters are in the raw JSON.")
     show({k: v for k, v in answer.items() if k != "open_now"} or None) if len(answer) > 1 or not tools else None
 
 

@@ -299,7 +299,7 @@ def welcome(coordinator: bool) -> None:
         with Column(gap=3):
             Heading("No incident is open", level=2, css_class="text-4xl leading-tight")
             Text(
-                f"Choose one of the {len(evidence.SCENARIOS)} scenarios below, or describe one in your own words. For any other place or date, nothing is created, and the duty officer tells you which scenarios are available."
+                f"Choose one of the {len(evidence.SCENARIOS)} scenarios below, or describe one in your own words. If you use any other place or date, nothing is created, and the duty officer tells you which scenarios are available."
                 if coordinator
                 else "This page shows what the coordinator opens. You cannot make changes here.",
                 css_class="text-lg",
@@ -376,7 +376,7 @@ def progress() -> None:
                 size="lg",
                 indicator_class="water",
                 css_class="flex-1",
-                aria_label="Progress of the saved run",
+                aria_label="Saved run progress",
             )
             Text("Step {{ desk.replay.at }} of {{ desk.replay.of }}", css_class="whitespace-nowrap font-semibold")
         Text(
@@ -407,7 +407,7 @@ def rest_of_replay() -> None:
             Text("{{ desk.replay.next }}", css_class="bg-muted px-3 py-2")
         with Elif("desk.replay.state == 'ended'"):
             Text(
-                "The saved run ends here. You can still use the page to approve, decline, or change the plan. Nothing from the replay is saved."
+                "The saved run ends here. You can still approve, decline, or change the plan on this page. Nothing from the replay is saved."
             )
         with Else():
             Text("This replay cannot continue. Close it and start it again.")
