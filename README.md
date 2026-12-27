@@ -37,6 +37,17 @@ The start page lists saved runs. **Play** shows one at the speed that Gemini had
 
 Two sessions come with Storm Desk, in [`replays/`](replays/): the whole flood, from the first request to the approval, and the earthquake. Your own newest runs (`logs/run_*`) are offered below them. A run fits only as long as the tools give the same results, and clicks between two requests, such as another place for a crew, are not in a log.
 
+## How it works, on a page
+
+**How it works** in the top bar opens a page that explains Storm Desk with one of the saved runs:
+
+- the way from a request to a decision, in seven steps, with a picture that lights up what is at work,
+- which tools are open at each moment of the flood, and which ones the AI has received by then,
+- what is real, what is simulated, and what only the coordinator can do,
+- a refusal from a real run, and what the AI did next.
+
+The calls, the groups of tools, the refusal and the token counts are read from the logs, not written by hand.
+
 ## What one prompt does
 
 | | Tools |
@@ -103,7 +114,7 @@ HAS_CONFLICTS: Plan 1 has 2 conflict(s): it uses evidence from 14 August, and th
 uv run pytest
 ```
 
-The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-colours/tests.txt`](logs/step-colours/tests.txt).
+The tests run without an LLM and without the internet, over real HTTP with real tokens. The last output is in [`logs/step-how/tests.txt`](logs/step-colours/tests.txt).
 
 Complete runs with Gemini, with every model call, tool call and answer:
 
@@ -129,6 +140,7 @@ The other folders are from earlier build steps.
 | `planning.py` | Capacity, checks, and the search for the best repairs |
 | `store.py` | The incident files |
 | `panels.py`, `maps.py`, `theme.py` | The dashboard; the map of a flood; colours and type |
+| `how.py` | The page "How it works" |
 | `agent.py`, `studio.py`, `live.py` | The agent; the web page; one request in the terminal |
 | `replay.py`, `replays/` | Playing saved runs again; the runs that come with Storm Desk |
 | `scenarios/`, `recorded/`, `playbooks/` | The two exercises, the recorded copies of the sources, and the rules the AI can read |

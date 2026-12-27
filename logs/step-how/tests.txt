@@ -1,0 +1,296 @@
+uv run pytest -v, 27 December 2026, without an LLM and without the internet. One run for each file.
+
+============================= test session starts ==============================
+platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python
+cachedir: .pytest_cache
+rootdir: 
+configfile: pyproject.toml
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 49 items
+
+tests/test_page.py::test_the_ai_opens_the_dashboard_on_the_page PASSED   [  2%]
+tests/test_page.py::test_nothing_is_sent_again_without_a_change PASSED   [  4%]
+tests/test_page.py::test_a_click_that_changes_something_reaches_every_panel PASSED [  6%]
+tests/test_page.py::test_what_the_user_looks_at_reaches_the_ai PASSED    [  8%]
+tests/test_page.py::test_the_page_can_call_only_its_own_tools PASSED     [ 10%]
+tests/test_page.py::test_the_observer_page_is_refused_by_the_server PASSED [ 12%]
+tests/test_page.py::test_other_websites_cannot_use_the_page PASSED       [ 14%]
+tests/test_page.py::test_broken_requests_get_a_sentence[] PASSED         [ 16%]
+tests/test_page.py::test_broken_requests_get_a_sentence[[]] PASSED       [ 18%]
+tests/test_page.py::test_broken_requests_get_a_sentence[{] PASSED        [ 20%]
+tests/test_page.py::test_broken_requests_get_a_sentence[{"name": 3, "arguments": {}}] PASSED [ 22%]
+tests/test_page.py::test_broken_requests_get_a_sentence[{"name": "poll_desk"}] PASSED [ 24%]
+tests/test_page.py::test_no_token_reaches_the_browser_or_the_log PASSED  [ 26%]
+tests/test_page.py::test_each_page_gets_its_own_rights PASSED            [ 28%]
+tests/test_page.py::test_a_long_message_is_refused_and_not_cut PASSED    [ 30%]
+tests/test_page.py::test_braces_in_a_text_are_only_text PASSED           [ 32%]
+tests/test_page.py::test_the_buttons_carry_a_plan_to_its_approval_and_on_to_the_next_day PASSED [ 34%]
+tests/test_page.py::test_the_observer_sees_no_decision_buttons PASSED    [ 36%]
+tests/test_page.py::test_stop_ends_the_run_and_the_next_one_works PASSED [ 38%]
+tests/test_page.py::test_stopping_in_the_middle_of_a_tool_call_leaves_the_connection_usable PASSED [ 40%]
+tests/test_page.py::test_work_without_a_dashboard_is_shown_anyway_and_remembered PASSED [ 42%]
+tests/test_page.py::test_every_panel_can_be_drawn_in_every_state PASSED  [ 44%]
+tests/test_page.py::test_a_broken_plan_brings_its_repairs_and_each_button_saves_what_was_previewed PASSED [ 46%]
+tests/test_page.py::test_the_map_shows_the_plan_that_is_saved PASSED     [ 48%]
+tests/test_page.py::test_every_colour_and_typeface_comes_from_the_theme PASSED [ 51%]
+tests/test_page.py::test_each_crew_has_one_colour_on_the_map_and_in_its_list PASSED [ 53%]
+tests/test_page.py::test_the_map_is_readable_for_the_repairs_and_for_any_plan_that_a_user_can_make PASSED [ 55%]
+tests/test_page.py::test_a_crew_gets_another_place_from_its_list PASSED  [ 57%]
+tests/test_page.py::test_a_choice_never_reaches_another_incident_or_another_revision PASSED [ 59%]
+tests/test_page.py::test_the_slider_is_marked_as_a_preview_wherever_it_changes_something PASSED [ 61%]
+tests/test_page.py::test_the_dialog_shows_everything_that_is_approved PASSED [ 63%]
+tests/test_page.py::test_a_gap_says_what_is_known_nearby_and_takes_a_report PASSED [ 65%]
+tests/test_page.py::test_the_tools_tab_says_what_is_open_and_what_the_ai_has_found PASSED [ 67%]
+tests/test_page.py::test_the_observer_page_follows_the_coordinator PASSED [ 69%]
+tests/test_page.py::test_a_saved_incident_can_be_opened_again PASSED     [ 71%]
+tests/test_page.py::test_a_refused_click_gets_a_plain_sentence PASSED    [ 73%]
+tests/test_page.py::test_the_plain_sentences_belong_to_real_codes_and_name_no_tool PASSED [ 75%]
+tests/test_page.py::test_without_a_key_the_page_says_so_before_anyone_writes PASSED [ 77%]
+tests/test_page.py::test_the_earthquake_has_its_own_dashboard_and_no_flood_tool PASSED [ 79%]
+tests/test_page.py::test_a_late_answer_does_not_show_the_wrong_incident PASSED [ 81%]
+tests/test_page.py::test_a_deleted_incident_leaves_nothing_behind PASSED [ 83%]
+tests/test_page.py::test_the_observer_page_stays_with_the_coordinators_incident PASSED [ 85%]
+tests/test_page.py::test_the_conversation_says_which_incident_and_day_it_is_about PASSED [ 87%]
+tests/test_page.py::test_two_incidents_with_one_name_stay_apart_in_the_conversation PASSED [ 89%]
+tests/test_page.py::test_a_late_answer_stays_with_its_question[incident] PASSED [ 91%]
+tests/test_page.py::test_a_late_answer_stays_with_its_question[day] PASSED [ 93%]
+tests/test_page.py::test_an_observer_cannot_ask_while_the_page_changes_to_another_incident PASSED [ 95%]
+tests/test_page.py::test_nothing_else_happens_while_the_clock_moves PASSED [ 97%]
+tests/test_page.py::test_a_run_that_breaks_still_ends_with_a_sentence PASSED [100%]
+
+============================= 49 passed in 22.52s ==============================
+
+============================= test session starts ==============================
+platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python
+cachedir: .pytest_cache
+rootdir: 
+configfile: pyproject.toml
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 36 items
+
+tests/test_guard.py::test_everyone_sees_the_same_three_tools PASSED      [  2%]
+tests/test_guard.py::test_there_are_28_tools_for_the_ai_and_five_for_the_page PASSED [  5%]
+tests/test_guard.py::test_no_valid_token_means_no_access[None] PASSED    [  8%]
+tests/test_guard.py::test_no_valid_token_means_no_access[wrong] PASSED   [ 11%]
+tests/test_guard.py::test_an_observer_can_change_nothing[False] PASSED   [ 13%]
+tests/test_guard.py::test_an_observer_can_change_nothing[True] PASSED    [ 16%]
+tests/test_guard.py::test_the_ai_cannot_approve_or_move_the_clock[False] PASSED [ 19%]
+tests/test_guard.py::test_the_ai_cannot_approve_or_move_the_clock[True] PASSED [ 22%]
+tests/test_guard.py::test_page_tools_are_not_for_the_model PASSED        [ 25%]
+tests/test_guard.py::test_a_role_in_the_arguments_is_no_help PASSED      [ 27%]
+tests/test_guard.py::test_the_same_question_gets_another_answer PASSED   [ 30%]
+tests/test_guard.py::test_a_tool_works_only_while_its_pack_is_open[False] PASSED [ 33%]
+tests/test_guard.py::test_a_tool_works_only_while_its_pack_is_open[True] PASSED [ 36%]
+tests/test_guard.py::test_a_pack_closes_again PASSED                     [ 38%]
+tests/test_guard.py::test_only_a_whole_number_is_a_revision[1-False] PASSED [ 41%]
+tests/test_guard.py::test_only_a_whole_number_is_a_revision[1-True] PASSED [ 44%]
+tests/test_guard.py::test_only_a_whole_number_is_a_revision[2-False] PASSED [ 47%]
+tests/test_guard.py::test_only_a_whole_number_is_a_revision[2-True] PASSED [ 50%]
+tests/test_guard.py::test_only_a_whole_number_is_a_revision[1.0-False] PASSED [ 52%]
+tests/test_guard.py::test_only_a_whole_number_is_a_revision[1.0-True] PASSED [ 55%]
+tests/test_guard.py::test_only_a_whole_number_is_a_revision[True-False] PASSED [ 58%]
+tests/test_guard.py::test_only_a_whole_number_is_a_revision[True-True] PASSED [ 61%]
+tests/test_guard.py::test_only_a_whole_number_is_a_revision[None-False] PASSED [ 63%]
+tests/test_guard.py::test_only_a_whole_number_is_a_revision[None-True] PASSED [ 66%]
+tests/test_guard.py::test_two_incidents_do_not_affect_each_other PASSED  [ 69%]
+tests/test_guard.py::test_without_an_incident_only_the_start_is_open PASSED [ 72%]
+tests/test_guard.py::test_each_tool_is_found_when_it_is_needed PASSED    [ 75%]
+tests/test_guard.py::test_refusals_say_what_to_do PASSED                 [ 77%]
+tests/test_guard.py::test_only_the_shown_version_can_be_approved_and_only_once PASSED [ 80%]
+tests/test_guard.py::test_the_browser_must_send_what_it_showed PASSED    [ 83%]
+tests/test_guard.py::test_an_approval_stops_counting_when_something_changes[assign_crew] PASSED [ 86%]
+tests/test_guard.py::test_an_approval_stops_counting_when_something_changes[advance_clock] PASSED [ 88%]
+tests/test_guard.py::test_declining_releases_nothing PASSED              [ 91%]
+tests/test_guard.py::test_a_deletion_covers_only_what_was_shown PASSED   [ 94%]
+tests/test_guard.py::test_a_field_report_survives_a_new_ranking PASSED   [ 97%]
+tests/test_guard.py::test_a_shortfall_cannot_be_misread PASSED           [100%]
+
+============================== 36 passed in 9.42s ==============================
+
+============================= test session starts ==============================
+platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python
+cachedir: .pytest_cache
+rootdir: 
+configfile: pyproject.toml
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 30 items
+
+tests/test_planning.py::test_what_each_crew_can_move PASSED              [  3%]
+tests/test_planning.py::test_the_first_day_is_easy_and_the_second_is_hard PASSED [  6%]
+tests/test_planning.py::test_the_three_options_are_real_plans[crews0] PASSED [ 10%]
+tests/test_planning.py::test_the_three_options_are_real_plans[crews1] PASSED [ 13%]
+tests/test_planning.py::test_the_three_options_are_real_plans[crews2] PASSED [ 16%]
+tests/test_planning.py::test_when_everything_is_possible_there_is_one_option PASSED [ 20%]
+tests/test_planning.py::test_the_two_ways_to_count_the_most_people_agree PASSED [ 23%]
+tests/test_planning.py::test_the_order_of_the_tasks_does_not_matter PASSED [ 26%]
+tests/test_planning.py::test_every_conflict_is_named PASSED              [ 30%]
+tests/test_planning.py::test_the_whole_story PASSED                      [ 33%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[empty plan-True] PASSED [ 36%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[empty plan-False] PASSED [ 40%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[half a plan-True] PASSED [ 43%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[half a plan-False] PASSED [ 46%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[next day-True] PASSED [ 50%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[next day-False] PASSED [ 53%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[next day, crew changed-True] PASSED [ 56%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[next day, crew changed-False] PASSED [ 60%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[declined, next day-True] PASSED [ 63%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[declined, next day-False] PASSED [ 66%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[approved, next day-True] PASSED [ 70%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[approved, next day-False] PASSED [ 73%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[waiting, next day-True] PASSED [ 76%]
+tests/test_planning.py::test_there_is_always_a_way_to_an_approval[waiting, next day-False] PASSED [ 80%]
+tests/test_planning.py::test_an_unsafe_shelter_is_refused PASSED         [ 83%]
+tests/test_planning.py::test_an_option_that_is_not_offered_changes_nothing PASSED [ 86%]
+tests/test_planning.py::test_a_new_goal_needs_a_new_approval PASSED      [ 90%]
+tests/test_planning.py::test_a_plan_from_an_older_file_is_checked_before_it_is_submitted PASSED [ 93%]
+tests/test_planning.py::test_the_playbook_is_the_file[flood] PASSED      [ 96%]
+tests/test_planning.py::test_the_playbook_is_the_file[earthquake] PASSED [100%]
+
+============================== 30 passed in 7.12s ==============================
+
+============================= test session starts ==============================
+platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python
+cachedir: .pytest_cache
+rootdir: 
+configfile: pyproject.toml
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 60 items
+
+tests/test_evidence.py::test_the_table_of_the_spec_comes_out_of_the_tools PASSED [  1%]
+tests/test_evidence.py::test_the_earthquake_evidence PASSED              [  3%]
+tests/test_evidence.py::test_alappuzha_is_never_shown_as_safe[False] PASSED [  5%]
+tests/test_evidence.py::test_alappuzha_is_never_shown_as_safe[True] PASSED [  6%]
+tests/test_evidence.py::test_substitutes_do_not_close_a_gap PASSED       [  8%]
+tests/test_evidence.py::test_a_report_keeps_its_day PASSED               [ 10%]
+tests/test_evidence.py::test_nothing_from_after_the_clock_is_returned_or_saved PASSED [ 11%]
+tests/test_evidence.py::test_a_later_earthquake_is_left_out PASSED       [ 13%]
+tests/test_evidence.py::test_the_live_question_ends_at_the_clock PASSED  [ 15%]
+tests/test_evidence.py::test_a_live_answer_says_that_it_is_live PASSED   [ 16%]
+tests/test_evidence.py::test_a_failed_source_falls_back_to_the_recorded_copy[how0-did not respond within 0.5 seconds] PASSED [ 18%]
+tests/test_evidence.py::test_a_failed_source_falls_back_to_the_recorded_copy[how1-did not respond within 0.5 seconds] PASSED [ 20%]
+tests/test_evidence.py::test_a_failed_source_falls_back_to_the_recorded_copy[how2-responded with error 503] PASSED [ 21%]
+tests/test_evidence.py::test_a_failed_source_falls_back_to_the_recorded_copy[how3-responded with error 302] PASSED [ 23%]
+tests/test_evidence.py::test_a_failed_source_falls_back_to_the_recorded_copy[how4-sent a response that cannot be used] PASSED [ 25%]
+tests/test_evidence.py::test_a_failed_source_falls_back_to_the_recorded_copy[how5-sent a response that cannot be used] PASSED [ 26%]
+tests/test_evidence.py::test_a_failed_source_falls_back_to_the_recorded_copy[how6-did not respond within 0.5 seconds] PASSED [ 28%]
+tests/test_evidence.py::test_a_failed_source_falls_back_to_the_recorded_copy[how7-sent a response that cannot be used] PASSED [ 30%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>0] PASSED [ 31%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>1] PASSED [ 33%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>2] PASSED [ 35%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>3] PASSED [ 36%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>4] PASSED [ 38%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>5] PASSED [ 40%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>6] PASSED [ 41%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>7] PASSED [ 43%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>8] PASSED [ 45%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>9] PASSED [ 46%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>10] PASSED [ 48%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>11] PASSED [ 50%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>12] PASSED [ 51%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>13] PASSED [ 53%]
+tests/test_evidence.py::test_an_answer_with_a_hole_is_not_used[<lambda>14] PASSED [ 55%]
+tests/test_evidence.py::test_strange_impact_files_are_not_used PASSED    [ 56%]
+tests/test_evidence.py::test_text_from_a_source_becomes_one_short_line PASSED [ 58%]
+tests/test_evidence.py::test_an_incomplete_list_of_earthquakes_is_not_used[<lambda>0] PASSED [ 60%]
+tests/test_evidence.py::test_an_incomplete_list_of_earthquakes_is_not_used[<lambda>1] PASSED [ 61%]
+tests/test_evidence.py::test_an_incomplete_list_of_earthquakes_is_not_used[<lambda>2] PASSED [ 63%]
+tests/test_evidence.py::test_an_incomplete_list_of_earthquakes_is_not_used[<lambda>3] PASSED [ 65%]
+tests/test_evidence.py::test_without_a_copy_nothing_is_invented_and_nothing_changes[rank_flood_places] PASSED [ 66%]
+tests/test_evidence.py::test_without_a_copy_nothing_is_invented_and_nothing_changes[advance_clock] PASSED [ 68%]
+tests/test_evidence.py::test_saved_evidence_is_used_and_not_asked_for_again PASSED [ 70%]
+tests/test_evidence.py::test_a_change_while_the_source_answers_is_noticed PASSED [ 71%]
+tests/test_evidence.py::test_create_read_update_delete PASSED            [ 73%]
+tests/test_evidence.py::test_a_damaged_file_is_named_and_left_alone[] PASSED [ 75%]
+tests/test_evidence.py::test_a_damaged_file_is_named_and_left_alone[{] PASSED [ 76%]
+tests/test_evidence.py::test_a_damaged_file_is_named_and_left_alone[[]] PASSED [ 78%]
+tests/test_evidence.py::test_a_damaged_file_is_named_and_left_alone[\xff] PASSED [ 80%]
+tests/test_evidence.py::test_a_damaged_file_is_named_and_left_alone[{}] PASSED [ 81%]
+tests/test_evidence.py::test_a_damaged_file_is_named_and_left_alone[{"id": "other"}] PASSED [ 83%]
+tests/test_evidence.py::test_a_damaged_file_is_named_and_left_alone[content6] PASSED [ 85%]
+tests/test_evidence.py::test_a_file_with_wrong_parts_is_damaged_too[change0] PASSED [ 86%]
+tests/test_evidence.py::test_a_file_with_wrong_parts_is_damaged_too[change1] PASSED [ 88%]
+tests/test_evidence.py::test_a_file_with_wrong_parts_is_damaged_too[change2] PASSED [ 90%]
+tests/test_evidence.py::test_a_file_with_wrong_parts_is_damaged_too[change3] PASSED [ 91%]
+tests/test_evidence.py::test_a_file_with_wrong_parts_is_damaged_too[change4] PASSED [ 93%]
+tests/test_evidence.py::test_a_file_with_wrong_parts_is_damaged_too[change5] PASSED [ 95%]
+tests/test_evidence.py::test_a_file_with_wrong_parts_is_damaged_too[change6] PASSED [ 96%]
+tests/test_evidence.py::test_a_file_with_wrong_parts_is_damaged_too[change7] PASSED [ 98%]
+tests/test_evidence.py::test_every_result_says_where_its_numbers_come_from PASSED [100%]
+
+============================= 60 passed in 11.25s ==============================
+
+============================= test session starts ==============================
+platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python
+cachedir: .pytest_cache
+rootdir: 
+configfile: pyproject.toml
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 15 items
+
+tests/test_errors.py::test_the_table_and_the_cases_are_complete PASSED   [  6%]
+tests/test_errors.py::test_the_promised_text_arrives_unchanged[Closed pack] PASSED [ 13%]
+tests/test_errors.py::test_the_promised_text_arrives_unchanged[Observer] PASSED [ 20%]
+tests/test_errors.py::test_the_promised_text_arrives_unchanged[AI tries to approve] PASSED [ 26%]
+tests/test_errors.py::test_the_promised_text_arrives_unchanged[Unsafe shelter] PASSED [ 33%]
+tests/test_errors.py::test_the_promised_text_arrives_unchanged[Submission with a conflict] PASSED [ 40%]
+tests/test_errors.py::test_the_promised_text_arrives_unchanged[Submitted again after approval] PASSED [ 46%]
+tests/test_errors.py::test_the_promised_text_arrives_unchanged[Outdated approval] PASSED [ 53%]
+tests/test_errors.py::test_the_promised_text_arrives_unchanged[File changed] PASSED [ 60%]
+tests/test_errors.py::test_the_promised_text_arrives_unchanged[No such scenario] PASSED [ 66%]
+tests/test_errors.py::test_the_promised_text_arrives_unchanged[End of the exercise] PASSED [ 73%]
+tests/test_errors.py::test_the_promised_text_arrives_unchanged[Wrong arguments] PASSED [ 80%]
+tests/test_errors.py::test_the_promised_text_arrives_unchanged[Unknown tool] PASSED [ 86%]
+tests/test_errors.py::test_a_source_that_fails_without_a_copy PASSED     [ 93%]
+tests/test_errors.py::test_nonsense_gets_a_coded_answer_and_breaks_no_file PASSED [100%]
+
+============================== 15 passed in 7.11s ==============================
+
+============================= test session starts ==============================
+platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python
+cachedir: .pytest_cache
+rootdir: 
+configfile: pyproject.toml
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 20 items
+
+tests/test_replay.py::test_the_flood_plays_to_its_end_and_can_be_approved PASSED [  5%]
+tests/test_replay.py::test_the_earthquake_plays_to_its_end PASSED        [ 10%]
+tests/test_replay.py::test_a_replay_answers_only_what_was_asked_in_the_saved_run PASSED [ 15%]
+tests/test_replay.py::test_a_click_that_changes_the_story_stops_the_replay PASSED [ 20%]
+tests/test_replay.py::test_the_conversation_from_before_the_replay_comes_back PASSED [ 25%]
+tests/test_replay.py::test_the_observer_sees_the_replay_and_cannot_start_one PASSED [ 30%]
+tests/test_replay.py::test_a_late_click_never_reaches_the_real_ai PASSED [ 35%]
+tests/test_replay.py::test_an_observer_cannot_ask_before_the_page_knows_of_the_replay PASSED [ 40%]
+tests/test_replay.py::test_the_observer_sees_the_progress_of_the_coordinator PASSED [ 45%]
+tests/test_replay.py::test_an_answer_for_the_observer_survives_a_replay PASSED [ 50%]
+tests/test_replay.py::test_the_page_tells_each_step_in_plain_words PASSED [ 55%]
+tests/test_replay.py::test_only_an_offered_run_can_be_started[no-such-run] PASSED [ 60%]
+tests/test_replay.py::test_only_an_offered_run_can_be_started[None] PASSED [ 65%]
+tests/test_replay.py::test_only_an_offered_run_can_be_started[3] PASSED  [ 70%]
+tests/test_replay.py::test_only_an_offered_run_can_be_started[../replays] PASSED [ 75%]
+tests/test_replay.py::test_every_saved_run_still_fits_the_tools_and_holds_no_secret PASSED [ 80%]
+tests/test_replay.py::test_own_runs_are_found_and_unusable_files_are_left_out PASSED [ 85%]
+tests/test_replay.py::test_a_session_ends_where_a_run_is_missing PASSED  [ 90%]
+tests/test_replay.py::test_a_changed_tool_result_is_noticed_and_a_new_wording_is_not PASSED [ 95%]
+tests/test_replay.py::test_a_replay_keeps_the_pace_of_the_saved_run PASSED [100%]
+
+============================= 20 passed in 11.25s ==============================
+
+============================= test session starts ==============================
+platform darwin -- Python 3.13.6, pytest-9.2.0, pluggy-1.7.0 -- .venv/bin/python
+cachedir: .pytest_cache
+rootdir: 
+configfile: pyproject.toml
+plugins: platformdirs-4.16.0, anyio-4.16.0
+collecting ... collected 8 items
+
+tests/test_how.py::test_the_page_tells_about_a_run_that_can_be_watched PASSED [ 12%]
+tests/test_how.py::test_the_page_opens_from_the_bar_for_everyone PASSED  [ 25%]
+tests/test_how.py::test_each_moment_says_which_groups_opened PASSED      [ 37%]
+tests/test_how.py::test_the_examples_belong_to_their_steps PASSED        [ 50%]
+tests/test_how.py::test_the_refusal_still_has_the_words_of_today PASSED  [ 62%]
+tests/test_how.py::test_without_the_logs_everything_else_still_works[None] PASSED [ 75%]
+tests/test_how.py::test_without_the_logs_everything_else_still_works[{] PASSED [ 87%]
+tests/test_how.py::test_without_the_logs_everything_else_still_works[text2] PASSED [100%]
+
+============================== 8 passed in 0.59s ===============================

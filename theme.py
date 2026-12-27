@@ -86,6 +86,13 @@ h1, h2, h3, .pf-card-title, .pf-dialog-title {{ color: {DEEP}; }}
 .kind.plan {{ background: {BLUE}; color: {PAPER}; }}
 .kind.dashboard {{ background: {DEEP}; color: {PAPER}; }}
 .kind.search, .kind.other {{ background: {PAPER}; box-shadow: inset 0 0 0 1px {QUIET}; }}
+.pack {{ padding: 0.75rem; background: {PAPER}; border: 1px solid {WATER}; }}
+.pack.closed {{ background: none; border: 1px dashed {QUIET}; color: {QUIET}; }}
+.chip {{ padding: 1px 6px; font: 0.8125rem {CODE}; border: 1px solid {BLUE}; color: {BLUE}; background: {PAPER}; }}
+.chip.received {{ background: {BLUE}; color: {PAPER}; }}
+.chip.closed {{ background: none; border: 1px dashed {QUIET}; color: {QUIET}; }}
+.chip.sample {{ width: 1.5rem; height: 1rem; }}
+.moments .pf-tabs-list {{ display: flex; flex-wrap: wrap; justify-content: flex-start; height: auto; }}
 .rule::after {{ content: ""; flex: 1; border-top: 1px solid {LINE}; }}
 @media (min-width: 1024px) {{
   .talk {{ height: calc(100vh - 15rem); max-height: none; }}
@@ -97,6 +104,8 @@ h1, h2, h3, .pf-card-title, .pf-dialog-title {{ color: {DEEP}; }}
 .choices > div {{ background: {PAPER}; border: 1px solid {WATER}; margin-top: -1px; padding-left: 14px; }}
 .choices > div > label {{ display: block; flex: 1; padding: 12px 14px 12px 6px; font-size: 0.9375rem; line-height: 1.4; font-weight: 500; white-space: pre-line; }}
 .choices > div > label::first-line {{ font-size: 1.125rem; font-weight: 600; }}
+.choices.short > div > label {{ padding-block: 9px; }}
+.choices.short > div > label::first-line {{ font-size: 1rem; }}
 .choices > div:has([data-checked]) {{ background: {BLUE}; }}
 .choices > div:has([data-checked]) > label {{ color: {PAPER}; }}
 .choices [data-checked].pf-radio-group-item {{ background: {PAPER}; border-color: {PAPER}; }}

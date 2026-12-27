@@ -60,6 +60,7 @@ from prefab_ui.components.control_flow import Elif, Else, ForEach, If
 from prefab_ui.rx import auto_name_namespace
 
 import evidence
+import how
 import maps
 import planning
 import stage
@@ -159,6 +160,9 @@ def frame(coordinator: bool) -> PrefabApp:
         "limit": 100,
         "moving": False,
         "lost": False,
+        "how": False,
+        "how_step": "1",
+        "how_moment": "0",
     }
     with PrefabApp(title="Storm Desk", state=state, on_mount=look(), theme=THEME) as app:
         with Column(gap=5, css_class="px-4 pb-8 sm:px-8"):
@@ -168,14 +172,26 @@ def frame(coordinator: bool) -> PrefabApp:
                 with If("desk.replay"):
                     Badge("Replay of a run from {{ desk.replay.day }}", variant="info")
                 Text("Coordinator" if coordinator else "Observer, read-only", css_class="font-medium")
+                if how.story():
+                    Button(
+                        "{{ how ? 'Back to the exercise' : 'How it works' }}",
+                        variant="outline",
+                        size="sm",
+                        on_click=SetState("how", "{{ !how }}"),
+                    )
                 if coordinator:
-                    with If("desk.replay"):
+                    with If("how"):
+                        pass
+                    with Elif("desk.replay"):
                         Button("Close replay", variant="outline", size="sm", disabled=BUSY, on_click=open_incident(None))
                     with Elif("desk.incident_id"):
                         Button("All incidents", variant="outline", size="sm", disabled=BUSY, on_click=open_incident(None))
                 with If("lost"):
                     Badge("Connection lost, trying again", variant="destructive")
-            with Div(css_class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]"):
+            if how.story():
+                with If("how"):
+                    how.page(watch if coordinator else None)
+            with If("!how"), Div(css_class="grid grid-cols-1 gap-6 lg:grid-cols-[minmax(0,1fr)_300px]"):
                 with Column(gap=4, css_class="min-w-0"):
                     with If("!main"):
                         welcome(coordinator)
@@ -261,6 +277,16 @@ def welcome(coordinator: bool) -> None:
                 Text("{{ $item.title }}, {{ $item.clock }}, revision {{ $item.revision }}")
         with ForEach("desk.damaged"):
             Muted("{{ $item }} cannot be read. It was left unchanged.")
+
+
+def watch(replay: str) -> None:
+    """Plays the run that the page "How it works" tells about, and goes to it."""
+    Button(
+        "Watch a saved run",
+        css_class="self-start",
+        disabled=BUSY,
+        on_click=CallTool("start_replay", arguments={"replay": replay, "fast": True}, on_success=SetState("how", False), on_error=SAY),
+    )
 
 
 def ask(incident_id: str, text: str) -> CallTool:

@@ -630,3 +630,10 @@ Outside the map nearly everything was black on white. The map did not change; th
 - **Magenta still means only danger or people left behind.** The highest day of the past years is now a dark line, and High an amber one.
 - **Contrast.** Each pair of text and background was calculated: at least 4.5 to 1. Edges of inputs, marks and dots have at least 3 to 1. The gold edge of a notice has less, but the notice does not depend on it.
 - On a phone the panels reach the edge of the screen, so that the tables keep their width.
+
+## The page "How it works", built on 27 December 2026
+
+- **Part of the frame** (`how.py`). It comes with the page, so it opens at once, also while the duty officer works. It has no tool and changes nothing. Both pages have it; only the coordinator can start the replay from it.
+- **One choice, three parts.** The list of steps, the picture and the text share the state `how_step`, like the repairs and the map.
+- **Facts from the logs.** `story()` reads the calls, the groups that were open and the tools received from `replays/`, the token counts from `logs/step-7/` and the refusal from `logs/step-0/`. The refusal comes from an early server; its words are still the same, and a test compares them. If a log is missing, the button is left out and everything else works.
+- **The sentences are ours.** A test checks that the groups they name are the groups that opened in the log.
